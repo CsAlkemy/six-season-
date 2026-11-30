@@ -6,6 +6,7 @@ import { useEffect, useId, useRef, useState, useTransition } from "react";
 
 import { bookParcel, cancelParcel, courierPlaces, guessPlace, linkParcel, refreshParcel, removeParcel } from "@/app/admin/actions";
 import { COURIER_NAME, FAILED_STAGES, FINAL_STAGES, type Place, STAGE_LABEL, STAGE_TONE } from "@/lib/couriers/meta";
+import { withDistrict } from "@/lib/districts";
 import { taka } from "@/lib/i18n";
 import { dhakaTime } from "@/lib/orders";
 import { paymentIsCash } from "@/lib/payments";
@@ -137,7 +138,8 @@ function BookModal({ order, couriers, defaults, onClose, onBooked }: { order: Or
   const [courier, setCourier] = useState(first.id);
   const [name, setName] = useState(order.customer.name);
   const [phone, setPhone] = useState(order.customer.phone);
-  const [address, setAddress] = useState(order.customer.address.replace(/\s+/g, " ").trim());
+  // The courier's label needs the district; an address that doesn't name it gets it added.
+  const [address, setAddress] = useState(withDistrict(order.customer.address.replace(/\s+/g, " ").trim(), order.district, order.lang));
   const [cod, setCod] = useState(String(paymentIsCash(order.payment) ? order.total : 0));
   const [weight, setWeight] = useState(String(defaults.weightKg));
   const [note, setNote] = useState(order.customer.note);

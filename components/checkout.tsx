@@ -3,11 +3,12 @@
 import Link from "next/link";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useEffect, useRef, useState, useTransition } from "react";
-import { useForm, type FieldError } from "react-hook-form";
+import { useController, useForm, type FieldError } from "react-hook-form";
 
 import { requestCode, verifyCode } from "@/app/(store)/account/actions";
 import { placeOrder } from "@/app/(store)/cart/actions";
 import { trackAddToCart, trackBeginCheckout, trackPurchase } from "@/lib/analytics";
+import { districtName, findDistrict, guessDistrict, zonesFor } from "@/lib/districts";
 import { type Dict, t, taka } from "@/lib/i18n";
 import { orderFormSchema, type OrderFormInput, type OrderFormValues } from "@/lib/order-schema";
 import { isCash } from "@/lib/payments";
@@ -18,6 +19,7 @@ import { defaultVariant, findVariant, itemId, variantsOf } from "@/lib/variants"
 
 import { QtyStepper } from "./add-to-cart";
 import { useCart } from "./cart-provider";
+import { DistrictPicker } from "./district-picker";
 import { CashIcon, CheckIcon, LeafIcon, PhoneIcon, PlusIcon, ReturnIcon, TrashIcon } from "./icons";
 import { OtpField } from "./otp-field";
 import { ProductMedia } from "./product-media";
@@ -28,7 +30,7 @@ interface Props {
   delivery: Settings["delivery"];
   methods: Settings["payments"]["methods"];
   /** The signed-in shopper; their number is already verified, so they skip the OTP. */
-  customer: { name: string; phone: string; address: string } | null;
+  customer: { name: string; phone: string; address: string; district?: string } | null;
   /** SMS codes are on: a guest proves the number before the order goes in. Off, guests order straight away. */
   sms: boolean;
 }
@@ -46,7 +48,11 @@ export function Checkout({ lang, products, delivery, methods, customer, sms }: P
   const [added, setAdded] = useState("");
 
   const zones = delivery.zones.filter((z) => z.active);
+  // The district picks the delivery area. A signed-in shopper starts on their last one; otherwise it's read from the
+  // address, and no area is ticked until there's a district, so nobody gets Dhaka city's rate by leaving the default.
+  const startDistrict = customer?.district || guessDistrict(customer?.address ?? "") || "";
   const {
+    control,
     register,
     handleSubmit,
     setValue,
@@ -62,13 +68,37 @@ export function Checkout({ lang, products, delivery, methods, customer, sms }: P
       phone: customer?.phone ?? "",
       address: customer?.address ?? "",
       note: "",
-      zoneId: zones[0]?.id ?? "", method: "cod",
+      district: startDistrict,
+      zoneId: startDistrict ? (zonesFor(zones, startDistrict)[0]?.id ?? "") : "",
+      method: "cod",
       trxId: "",
       website: "",
     },
   });
   const zoneId = watch("zoneId");
   const method = watch("method");
+  const district = watch("district");
+  const address = watch("address");
+  const { field: districtField } = useController({ name: "district", control });
+  /** The zones that deliver to the district; before one is chosen, any can be ticked. */
+  const serving = district ? zonesFor(zones, district) : zones;
+  const servingIds = serving.map((z) => z.id).join(" ");
+
+  // Until the shopper picks a district themselves, the address suggests one as they type. A guess never clears it.
+  const pickedDistrict = useRef(Boolean(customer?.district));
+  useEffect(() => {
+    if (pickedDistrict.current) return;
+    const guess = guessDistrict(address ?? "");
+    if (guess && guess !== district) setValue("district", guess, { shouldValidate: true });
+  }, [address, district, setValue]);
+
+  // A new district moves the ticked area to one that delivers there (none, where no zone does).
+  useEffect(() => {
+    if (!district) return;
+    const ids = servingIds ? servingIds.split(" ") : [];
+    const next = ids.includes(zoneId) ? zoneId : (ids[0] ?? "");
+    if (next !== zoneId) setValue("zoneId", next, { shouldValidate: Boolean(next) });
+  }, [district, zoneId, servingIds, setValue]);
 
   // A size the store has since removed drops out, as a hidden product does.
   const found = cart.lines.flatMap((line) => {
@@ -159,7 +189,7 @@ export function Checkout({ lang, products, delivery, methods, customer, sms }: P
       setOtpPhone("");
       setError(d.errVerify);
     } else {
-      setError(result?.error === "phone" ? d.errPhone : result?.error === "required" ? d.errRequired : result?.error === "busy" ? d.errBusy : d.errGeneric);
+      setError(result?.error === "phone" ? d.errPhone : result?.error === "required" ? d.errRequired : result?.error === "busy" ? d.errBusy : result?.error === "zone" ? d.errZone : d.errGeneric);
     }
   };
 
@@ -287,7 +317,25 @@ export function Checkout({ lang, products, delivery, methods, customer, sms }: P
               <textarea id="address" rows={2} autoComplete="street-address" aria-invalid={!!errors.address} aria-describedby="address-error" className="field" {...register("address")} />
               <FieldMessage id="address-error" error={errors.address} d={d} />
             </div>
-            <div className="sm:col-span-2">
+            <div>
+              <label htmlFor="district" className="label">{d.district}</label>
+              <DistrictPicker
+                id="district"
+                lang={lang}
+                value={districtField.value ?? ""}
+                onChange={(id) => {
+                  pickedDistrict.current = true;
+                  districtField.onChange(id);
+                }}
+                onBlur={districtField.onBlur}
+                inputRef={districtField.ref}
+                invalid={!!errors.district}
+                describedBy="district-error district-hint"
+                labels={{ search: d.searchDistrict, empty: d.noDistrictMatch, dhaka: d.dhakaGroup, others: d.otherDistricts }}
+              />
+              {errors.district ? <FieldMessage id="district-error" error={errors.district} d={d} /> : <p id="district-hint" className="mt-1.5 text-body-sm text-fg-tertiary">{d.districtHint}</p>}
+            </div>
+            <div>
               <label htmlFor="note" className="label">{d.note}</label>
               <input id="note" aria-invalid={!!errors.note} aria-describedby="note-error" className="field" {...register("note")} />
               <FieldMessage id="note-error" error={errors.note} d={d} />
@@ -298,17 +346,22 @@ export function Checkout({ lang, products, delivery, methods, customer, sms }: P
 
         <section>
           <h2 className="mb-4 text-h4">{d.deliveryArea}</h2>
-          <div className="grid gap-3 sm:grid-cols-2">
-            {zones.map((z) => (
-              <Choice key={z.id} name="zone" checked={zoneId === z.id} onChange={() => setValue("zoneId", z.id, { shouldValidate: true })}>
-                <span className="font-semibold">{z.name[lang]}</span>
-                <span className="font-display text-body-md font-medium text-fg-secondary">
-                  {taka(z.fee, lang)} · {z.time[lang]}
-                  {z.freeAbove > 0 && ` · ${lang === "bn" ? `${taka(z.freeAbove, lang)} ${d.freeAbove}` : `${d.freeAbove} ${taka(z.freeAbove, lang)}`}`}
-                </span>
-              </Choice>
-            ))}
+          <div className={`grid gap-3 ${zones.length > 2 ? "sm:grid-cols-3" : "sm:grid-cols-2"}`}>
+            {zones.map((z) => {
+              const off = !serving.includes(z);
+              return (
+                <Choice key={z.id} name="zone" checked={zoneId === z.id} disabled={off} onChange={() => setValue("zoneId", z.id, { shouldValidate: true })}>
+                  <span className="font-semibold">{z.name[lang]}</span>
+                  <span className="font-display text-body-md font-medium text-fg-secondary">
+                    {taka(z.fee, lang)} · {z.time[lang]}
+                    {z.freeAbove > 0 && ` · ${lang === "bn" ? `${taka(z.freeAbove, lang)} ${d.freeAbove}` : `${d.freeAbove} ${taka(z.freeAbove, lang)}`}`}
+                  </span>
+                  {off && <span className="text-body-sm text-fg-tertiary">{zoneLimit(z.districts, district, lang, d)}</span>}
+                </Choice>
+              );
+            })}
           </div>
+          {district && serving.length === 0 && <p role="alert" className="mt-3 rounded-md bg-error-soft p-3 text-body-sm text-fg-error">{d.noZone}</p>}
         </section>
 
         <section>
@@ -354,7 +407,7 @@ export function Checkout({ lang, products, delivery, methods, customer, sms }: P
             </div>
           ))}
         <Row label={d.subtotal} value={taka(subtotal, lang)} />
-        <Row label={d.delivery} value={fee === 0 && zone ? d.free : taka(fee, lang)} />
+        <Row label={d.delivery} value={!zone ? "—" : fee === 0 ? d.free : taka(fee, lang)} />
         <div className="border-t border-border pt-3">
           <Row label={d.total} value={taka(total, lang)} strong />
         </div>
@@ -377,7 +430,8 @@ export function Checkout({ lang, products, delivery, methods, customer, sms }: P
         )}
         {!direct && !verifying && <p className="text-body-sm text-fg-tertiary">{d.verifyPhoneHint}</p>}
         {error && <p className="rounded-md bg-error-soft p-3 text-body-sm text-fg-error" role="alert">{error}</p>}
-        <button type="submit" disabled={pending || !selected || !zone} className="btn-primary w-full">
+        {/* With no area ticked yet the button still works: pressing it points to the District field. */}
+        <button type="submit" disabled={pending || !selected || (!!district && serving.length === 0)} className="btn-primary w-full">
           {pending ? (direct || verifying ? d.placing : d.sending) : verifying ? d.verifyAndOrder : direct ? d.placeOrder : d.sendCode}
         </button>
         <ul className="flex flex-col gap-2.5 border-t border-border pt-4 text-body-sm text-fg-secondary">
@@ -405,10 +459,10 @@ export function Checkout({ lang, products, delivery, methods, customer, sms }: P
   );
 }
 
-function Choice({ name, checked, onChange, children }: { name: string; checked: boolean; onChange: () => void; children: React.ReactNode }) {
+function Choice({ name, checked, disabled, onChange, children }: { name: string; checked: boolean; disabled?: boolean; onChange: () => void; children: React.ReactNode }) {
   return (
-    <label className={`flex cursor-pointer gap-3 rounded-lg border p-4 transition ${checked ? "border-brand bg-brand-soft/40 ring-1 ring-brand" : "border-border-strong hover:border-border-brand"}`}>
-      <input type="radio" name={name} checked={checked} onChange={onChange} className="mt-1 accent-(--bg-brand)" />
+    <label className={`flex gap-3 rounded-lg border p-4 transition ${disabled ? "cursor-not-allowed border-border opacity-60" : checked ? "cursor-pointer border-brand bg-brand-soft/40 ring-1 ring-brand" : "cursor-pointer border-border-strong hover:border-border-brand"}`}>
+      <input type="radio" name={name} checked={checked} disabled={disabled} onChange={onChange} className="mt-1 accent-(--bg-brand)" />
       <span className="flex flex-col gap-0.5">{children}</span>
     </label>
   );
@@ -421,6 +475,13 @@ function Row({ label, value, strong }: { label: string; value: string; strong?: 
       <span className={strong ? "font-display" : "font-display font-semibold text-fg-primary"}>{value}</span>
     </div>
   );
+}
+
+/** Why a zone can't be ticked: the one or two places it's only for ("Only for Dhaka city"), or that it isn't for this one. */
+function zoneLimit(only: string[] | undefined, district: string, lang: Lang, d: Dict): string {
+  const names = (only ?? []).map((id) => findDistrict(id)?.name[lang]).filter(Boolean);
+  if (names.length && names.length <= 2) return d.onlyFor.replace("{places}", names.join(", "));
+  return d.notFor.replace("{place}", districtName(district, lang));
 }
 
 /** The schema's message is a dictionary key, so errors read in the page's language. */

@@ -8,6 +8,7 @@ import { advanceOrder, cancelOrder, saveOrderNote } from "@/app/admin/actions";
 import { taka } from "@/lib/i18n";
 import { paymentIsCash, paymentName } from "@/lib/payments";
 import { COURIER_NAME, FAILED_STAGES } from "@/lib/couriers/meta";
+import { withDistrict } from "@/lib/districts";
 import { canCancel, dhakaTime, itemCount, NEXT_STEP } from "@/lib/orders";
 import type { Order } from "@/lib/types";
 
@@ -131,7 +132,7 @@ export function PackingSlip({ order }: { order: Order }) {
         <div className="text-right"><p className="text-h4">#{order.no}</p><p>{dhakaTime(order.createdAt)}</p></div>
       </div>
       <div className="grid grid-cols-2 gap-6 py-4">
-        <div><p className="font-bold">Deliver to</p><p>{order.customer.name}</p><p>{order.customer.phone}</p><p className="whitespace-pre-line">{order.customer.address}</p><p>{order.zone.name}</p></div>
+        <div><p className="font-bold">Deliver to</p><p>{order.customer.name}</p><p>{order.customer.phone}</p><p className="whitespace-pre-line">{withDistrict(order.customer.address, order.district, order.lang)}</p><p>{order.zone.name}</p></div>
         <div className="text-right"><p className="font-bold">Collect</p><p className="text-h4">{paymentIsCash(order.payment) ? taka(order.total, "en") : "Paid"}</p><p>{paymentName(order.payment, "en")}</p></div>
       </div>
       <table className="w-full border-t border-black text-left">

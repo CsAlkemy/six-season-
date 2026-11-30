@@ -82,6 +82,11 @@ export interface DeliveryZone {
   /** "১–২ দিন" / "1–2 days". */
   time: Text;
   active: boolean;
+  /**
+   * The districts (lib/districts.ts) this zone delivers to; empty or missing, every district no other zone lists. At
+   * checkout the District field picks the zone, and zones that don't serve it can't be chosen.
+   */
+  districts?: string[];
 }
 
 /** A slug: "cod", "bkash", "nagad" ship with the store; the admin can add more (Rocket, Upay, a bank…). */
@@ -281,6 +286,8 @@ export interface Order {
   status: OrderStatus;
   lang: Lang;
   customer: { name: string; phone: string; address: string; note: string };
+  /** lib/districts.ts id. Missing on orders placed before checkout asked for it. */
+  district?: string;
   zone: { id: string; name: string };
   items: OrderItem[];
   subtotal: number;
@@ -312,6 +319,8 @@ export interface Customer {
   name: string;
   /** Last delivery address, filled into the next checkout. */
   address: string;
+  /** Its district (lib/districts.ts id); missing until an order is placed with one. */
+  district?: string;
   /** scrypt `salt:hash`; null until an account is made (guests, and shoppers who only ever verified by OTP). */
   password: string | null;
   /** Where a password reset link can go; optional. */

@@ -52,7 +52,7 @@ export default async function CartPage({ params }: PageProps<"/cart">) {
           products={products.map(({ blur: _blur, ...product }) => product)}
           delivery={settings.delivery}
           methods={settings.payments.methods}
-          customer={customer && { name: customer.name, phone: customer.phone, address: customer.address }}
+          customer={customer && { name: customer.name, phone: customer.phone, address: customer.address, district: customer.district }}
           sms={smsEnabled()}
         />
       </div>

@@ -14,7 +14,7 @@ export interface OrderInput extends OrderFormInput {
 
 export type OrderResult =
   | { ok: true; no: string; id: string }
-  | { ok: false; error: "phone" | "required" | "verify" | "busy" | "generic"; detail?: string };
+  | { ok: false; error: "phone" | "required" | "verify" | "busy" | "zone" | "generic"; detail?: string };
 
 /**
  * Without a code nothing stops a script placing orders (and taking stock) with made-up numbers, so a guest's orders are
@@ -34,7 +34,7 @@ export async function placeOrder(input: OrderInput): Promise<OrderResult> {
     const phoneIssue = parsed.error.issues.some((issue) => issue.path[0] === "phone" && issue.message === "errPhone");
     return { ok: false, error: phoneIssue ? "phone" : "required" };
   }
-  const { name, phone, address, note, trxId, zoneId, method } = parsed.data;
+  const { name, phone, address, note, district, trxId, zoneId, method } = parsed.data;
 
   // With SMS codes on, the number must be the signed-in one: proven by a code at checkout or by the account's login.
   // Without them a guest orders straight away; a signed-in shopper still orders for their own number only.
@@ -50,8 +50,8 @@ export async function placeOrder(input: OrderInput): Promise<OrderResult> {
     if (!byIp || !byPhone) return { ok: false, error: "busy" };
   }
 
-  const result = await createOrder({ lang, name, phone, verified, address, note, zoneId, methodId: method, trxId, lines: input.lines });
-  if (!result.ok) return result;
+  const result = await createOrder({ lang, name, phone, verified, address, note, district, zoneId, methodId: method, trxId, lines: input.lines });
+  if (!result.ok) return result.detail === "zone" ? { ok: false, error: "zone" } : result;
   // A guest's order opens from this browser later; failing to set that shouldn't fail an order that's in.
   if (!verified) await rememberOrder(result.order.id).catch((error) => console.error("placeOrder: remember", error));
   return { ok: true, no: result.order.no, id: result.order.id };

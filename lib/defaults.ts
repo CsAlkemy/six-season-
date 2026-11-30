@@ -1,4 +1,5 @@
 import type { Product, Settings } from "./types";
+import { DHAKA_CITY, DHAKA_DISTRICT_ZONE } from "./districts";
 
 /** What the store shows before the admin saves anything. Prices are placeholders; photos are stand-ins (public/images/products/CREDITS.md). */
 export const DEFAULT_PRODUCTS: Product[] = [
@@ -91,7 +92,9 @@ export const DEFAULT_SETTINGS: Settings = {
         freeAbove: 0,
         time: { bn: "১–২ দিন", en: "1–2 days" },
         active: true,
+        districts: [DHAKA_CITY],
       },
+      DHAKA_DISTRICT_ZONE,
       {
         id: "outside",
         name: { bn: "ঢাকার বাইরে", en: "Outside Dhaka" },
@@ -99,6 +102,8 @@ export const DEFAULT_SETTINGS: Settings = {
         freeAbove: 0,
         time: { bn: "২–৪ দিন", en: "2–4 days" },
         active: true,
+        // Every district the other two don't list.
+        districts: [],
       },
     ],
   },

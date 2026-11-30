@@ -2,6 +2,7 @@ import { after } from "next/server";
 
 import type { AlertEvents } from "./alerts";
 import { COURIER_NAME, STAGE_LABEL } from "./couriers/meta";
+import { districtName } from "./districts";
 import { type Email, esc, layout, loadEmailConfig, rows, section, sendEmail } from "./email";
 import { taka } from "./i18n";
 import { paymentIsCash, paymentName } from "./payments";
@@ -86,6 +87,7 @@ export function notifyNewOrder(order: Order, alerts: StockAlert[]) {
   const title = `${team ? "Order created by the team" : "New order"} #${order.no}`;
   const subject = `${team ? "Phone order" : "New order"} #${order.no} · ${money(order.total)} · ${pay}${!cash && order.payment.trxId ? " · check TrxID" : ""}`;
   const stockToo = (events: AlertEvents) => events.stock && alerts.length > 0;
+  const district = districtName(order.district, "en");
 
   later("order", {
     email: (events) => {
@@ -99,6 +101,7 @@ export function notifyNewOrder(order: Order, alerts: StockAlert[]) {
             ["Customer", order.customer.name],
             ["Phone", { html: `<a href="tel:${esc(order.customer.phone)}" style="color:#2b2118">${esc(order.customer.phone)}</a>` }],
             ["Address", order.customer.address],
+            ["District", district],
             ["Note", order.customer.note],
             ["Payment", cash ? `${pay}: collect ${money(order.total)}` : `${pay}${order.payment.trxId ? ` · TrxID ${order.payment.trxId}` : " · no transaction ID yet"}`],
           ]),
@@ -115,7 +118,7 @@ export function notifyNewOrder(order: Order, alerts: StockAlert[]) {
         "",
         `${order.customer.name} · ${order.customer.phone}`,
         order.customer.address,
-        order.zone.name,
+        [district, order.zone.name].filter(Boolean).join(" · "),
         order.customer.note && `Note: ${order.customer.note}`,
         "",
         ...items.map(([label, value]) => `${label}: ${value}`),
@@ -139,6 +142,7 @@ export function notifyNewOrder(order: Order, alerts: StockAlert[]) {
         line("Customer", esc(clip(order.customer.name, 120))),
         line("Phone", code(order.customer.phone)),
         line("Address", esc(clip(order.customer.address, 400))),
+        district && line("District", esc(district)),
         line("Area", esc(order.zone.name)),
         order.customer.note && line("Note", esc(clip(order.customer.note, 600))),
         "",

@@ -17,7 +17,8 @@ import { digits, Input, TextPair } from "./fields";
 import { HomeTab, type PickerProduct } from "./home-tab";
 import { NotificationsTab } from "./notifications-tab";
 import { PaymentsTab } from "./payments-tab";
-import { Button, cn, ContentCard, PageBody, PageHeader, Table, Td, Th } from "./ui";
+import { Button, Callout, cn, ContentCard, PageBody, PageHeader, Table, Td, Th } from "./ui";
+import { coverageLabel, ZoneCoverage } from "./zone-coverage";
 
 export type { PickerProduct } from "./home-tab";
 
@@ -67,7 +68,7 @@ export function SettingsForm({ initial, products, initialTab, email, telegram, c
   const setStore = (patch: Partial<Settings["store"]>) => setSettings((s) => ({ ...s, store: { ...s.store, ...patch } }));
   const setZone = (i: number, patch: Partial<DeliveryZone>) => setSettings((s) => ({ ...s, delivery: { zones: s.delivery.zones.map((z, j) => (j === i ? { ...z, ...patch } : z)) } }));
   const addZone = () => {
-    setSettings((s) => ({ ...s, delivery: { zones: [...s.delivery.zones, { id: "", name: { bn: "", en: "" }, fee: 0, freeAbove: 0, time: { bn: "", en: "" }, active: true }] } }));
+    setSettings((s) => ({ ...s, delivery: { zones: [...s.delivery.zones, { id: "", name: { bn: "", en: "" }, fee: 0, freeAbove: 0, time: { bn: "", en: "" }, active: true, districts: [] }] } }));
     setEditing(settings.delivery.zones.length);
   };
 
@@ -134,11 +135,12 @@ export function SettingsForm({ initial, products, initialTab, email, telegram, c
 
           {tab === "delivery" && (
             <div className="flex flex-col gap-4">
-            <ContentCard title="Delivery zones" subtitle="Areas customers pick at checkout. “Free above” 0 means delivery is never free." flush action={<span className="pr-6"><Button variant="secondary" onClick={addZone}>+ Add zone</Button></span>}>
-              <Table bare minWidth="min-w-160" widths={["", "w-28", "w-32", "w-32", "w-20", "w-24"]} head={<><Th>Zone</Th><Th>Fee</Th><Th>Free above</Th><Th>Time</Th><Th>Status</Th><Th><span className="sr-only">Edit</span></Th></>}>
+            <ContentCard title="Delivery zones" subtitle="The customer's district at checkout picks the zone. “Free above” 0 means delivery is never free." flush action={<span className="pr-6"><Button variant="secondary" onClick={addZone}>+ Add zone</Button></span>}>
+              <Table bare minWidth="min-w-172" widths={["", "w-36", "w-20", "w-24", "w-24", "w-16", "w-20"]} head={<><Th>Zone</Th><Th>Delivers to</Th><Th>Fee</Th><Th>Free above</Th><Th>Time</Th><Th>Status</Th><Th><span className="sr-only">Edit</span></Th></>}>
                 {settings.delivery.zones.map((z, i) => (
                   <tr key={i} className="border-y border-border last:border-b-0">
                     <Td><p className={cn("truncate text-label-md", z.active ? "text-fg-primary" : "text-fg-tertiary")}>{z.name.en || "Unnamed zone"}</p><p className="truncate text-caption text-fg-secondary">{z.name.bn}</p></Td>
+                    <Td><p className="truncate text-body-sm text-fg-secondary">{coverageLabel(z)}</p></Td>
                     <Td>{taka(z.fee, "en")}</Td>
                     <Td>{z.freeAbove ? taka(z.freeAbove, "en") : "Never"}</Td>
                     <Td>{z.time.en || "—"}</Td>
@@ -147,6 +149,11 @@ export function SettingsForm({ initial, products, initialTab, email, telegram, c
                   </tr>
                 ))}
               </Table>
+              {!settings.delivery.zones.some((z) => z.active && !z.districts?.length) && (
+                <div className="px-6 pt-4">
+                  <Callout tone="error">No active zone delivers to “Every other district”, so customers in a district no zone lists can&apos;t order.</Callout>
+                </div>
+              )}
             </ContentCard>
             <ContentCard padding="md" title="Returns and refunds" subtitle="Shown on the Returns & refunds and Delivery pages, and given to Google as the store's return policy.">
               <Input
@@ -186,6 +193,7 @@ export function SettingsForm({ initial, products, initialTab, email, telegram, c
               <Input label="Free above (৳)" type="number" value={zone.freeAbove} onChange={(v) => setZone(editing, { freeAbove: Number(v) })} />
             </div>
             <TextPair label="Delivery time" value={zone.time} onChange={(time) => setZone(editing, { time })} />
+            <ZoneCoverage key={editing} districts={zone.districts ?? []} onChange={(districts) => setZone(editing, { districts })} />
             <SwitchRow label="Active" description="Customers can pick this zone at checkout" checked={zone.active} onCheckedChange={(active) => setZone(editing, { active })} />
           </div>
         )}

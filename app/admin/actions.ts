@@ -15,6 +15,7 @@ import { createReset, listCustomerOrders, loadCustomer } from "@/lib/customers";
 import { loadAllOrders, loadOrder, loadPosts, loadProducts, loadSettings, refreshStorefront, saveOrder, savePosts, saveProducts, saveSettings } from "@/lib/data";
 import { cleanPostHtml, htmlImages } from "@/lib/post-html";
 import { DEFAULT_SETTINGS } from "@/lib/defaults";
+import { isDistrict } from "@/lib/districts";
 import { ALERT_EVENTS, type AlertEvents } from "@/lib/alerts";
 import { DEFAULT_FROM, EMAIL_ADDRESS, type EmailConfig, type EmailView, emailView, MAX_RECIPIENTS, saveEmailConfig, sendEmail, validFrom } from "@/lib/email";
 import { testEmail, testTelegram } from "@/lib/notify";
@@ -169,6 +170,8 @@ export interface AdminOrderInput {
   phone: string;
   address: string;
   note: string;
+  /** lib/districts.ts id. */
+  district: string;
   zoneId: string;
   methodId: string;
   trxId: string;
@@ -180,13 +183,13 @@ export interface AdminOrderInput {
 }
 
 /** A returning customer's saved details, so a repeat phone order starts filled in. */
-export async function lookupCustomer(phone: string): Promise<{ name: string; address: string; orders: number } | null> {
+export async function lookupCustomer(phone: string): Promise<{ name: string; address: string; district: string; orders: number } | null> {
   await requireAdmin();
   const normal = normalizePhone(String(phone ?? ""));
   if (!normal) return null;
   const customer = await loadCustomer(normal);
   if (!customer) return null;
-  return { name: customer.name, address: customer.address, orders: (await listCustomerOrders(normal).catch(() => [])).length };
+  return { name: customer.name, address: customer.address, district: customer.district ?? "", orders: (await listCustomerOrders(normal).catch(() => [])).length };
 }
 
 export async function createAdminOrder(input: AdminOrderInput): Promise<{ ok: true; id: string; no: string; smsSent: boolean | null } | { ok: false; error: string }> {
@@ -198,6 +201,7 @@ export async function createAdminOrder(input: AdminOrderInput): Promise<{ ok: tr
   if (!name) return { ok: false, error: "Add the customer's name." };
   if (!phone) return { ok: false, error: "Enter a Bangladeshi mobile number, like 01712345678." };
   if (address.length < 5) return { ok: false, error: "Add the delivery address." };
+  if (!isDistrict(input?.district)) return { ok: false, error: "Pick the customer's district." };
   if (!Array.isArray(input.lines) || input.lines.length === 0) return { ok: false, error: "Add at least one product." };
   if (input.lines.length > 30) return { ok: false, error: "That's too many lines for one order." };
 
@@ -209,6 +213,7 @@ export async function createAdminOrder(input: AdminOrderInput): Promise<{ ok: tr
     verified: true,
     address,
     note: String(input.note ?? "").trim().slice(0, 300),
+    district: input.district,
     zoneId: String(input.zoneId ?? ""),
     methodId: String(input.methodId ?? ""),
     trxId: String(input.trxId ?? "").trim().toUpperCase().slice(0, 40),
@@ -431,6 +436,7 @@ export async function saveStoreSettings(raw: Settings): Promise<Saved> {
     freeAbove: money(z.freeAbove),
     time: text(z.time, 30),
     active: Boolean(z.active),
+    districts: [...new Set(Array.isArray(z.districts) ? z.districts.filter(isDistrict) : [])],
   }));
   zones.forEach((z, i) => {
     if (zones.findIndex((other) => other.id === z.id) < i) z.id = `${z.id}-${i + 1}`;

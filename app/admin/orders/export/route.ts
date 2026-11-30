@@ -1,5 +1,6 @@
 import { isAdmin } from "@/lib/auth";
 import { loadAllOrders } from "@/lib/data";
+import { districtName } from "@/lib/districts";
 import { STATUS_LABEL } from "@/lib/orders";
 import { paymentName } from "@/lib/payments";
 
@@ -25,7 +26,7 @@ export async function GET(request: Request) {
       (!q || [o.no, o.customer.name, o.customer.phone].some((v) => v.toLowerCase().includes(q))),
   );
   const rows = [
-    ["Order", "Date", "Status", "Name", "Phone", "Address", "Area", "Items", "Subtotal", "Delivery", "Total", "Payment", "TrxID", "Note"],
+    ["Order", "Date", "Status", "Name", "Phone", "Address", "District", "Area", "Items", "Subtotal", "Delivery", "Total", "Payment", "TrxID", "Note"],
     ...orders.map((o) => [
       o.no,
       new Date(o.createdAt).toLocaleString("en-GB", { timeZone: "Asia/Dhaka" }),
@@ -33,6 +34,7 @@ export async function GET(request: Request) {
       o.customer.name,
       o.customer.phone,
       o.customer.address,
+      districtName(o.district, "en"),
       o.zone.name,
       o.items.map((i) => `${i.name} (${i.unit}) x${i.qty}`).join("; "),
       o.subtotal,

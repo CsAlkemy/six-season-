@@ -7,6 +7,7 @@ import { ShipmentCard } from "@/components/admin/shipment-card";
 import { canCancelByApi, connected, loadAccounts, needsPlace, placeRequired } from "@/lib/couriers";
 import { Avatar, buttonClass, ContentCard, Icon, Labelled, LinkButton, OrderPill, PageBody, PageHeader, StatusPill } from "@/components/admin/ui";
 import { listCustomerOrders } from "@/lib/customers";
+import { districtName } from "@/lib/districts";
 import { loadOrder, loadProducts } from "@/lib/data";
 import { taka } from "@/lib/i18n";
 import { paymentIsCash, paymentName } from "@/lib/payments";
@@ -127,7 +128,10 @@ export default async function OrderPage({ params }: PageProps<"/admin/orders/[id
 
             <ContentCard title="Delivery address">
               <p className="text-body-sm whitespace-pre-line text-fg-secondary">{order.customer.address}</p>
-              <Labelled label="Area">{order.zone.name}</Labelled>
+              <div className="grid grid-cols-2 gap-4">
+                {order.district && <Labelled label="District">{districtName(order.district, "en")}</Labelled>}
+                <Labelled label="Area">{order.zone.name}</Labelled>
+              </div>
               {order.customer.note && <Labelled label="Customer note"><p className="text-body-sm font-normal text-fg-secondary">{order.customer.note}</p></Labelled>}
             </ContentCard>
 

@@ -1,5 +1,6 @@
 import { linkOrder, loadCustomer, newCustomer, saveCustomer } from "./customers";
 import { loadProducts, loadSettings, orderIdsByNo, refreshStorefront, saveOrder, saveProducts } from "./data";
+import { isDistrict, zonesFor } from "./districts";
 import { notifyNewOrder } from "./notify";
 import { isCash, kindOf } from "./payments";
 import { deliveryFee, methodAvailable } from "./pricing";
@@ -19,6 +20,8 @@ export interface NewOrder {
   verified: boolean;
   address: string;
   note: string;
+  /** lib/districts.ts id. */
+  district: string;
   zoneId: string;
   methodId: string;
   trxId: string;
@@ -27,7 +30,7 @@ export interface NewOrder {
   admin?: { startConfirmed: boolean; adminNote: string };
 }
 
-export type PlaceResult = { ok: true; order: Order } | { ok: false; error: "required" | "generic"; detail?: "cart" | "payment" };
+export type PlaceResult = { ok: true; order: Order } | { ok: false; error: "required" | "generic"; detail?: "cart" | "payment" | "zone" };
 
 /** "MT-261029-4821" for people, and a Blob key that sorts newest first and can't be guessed. */
 export function newOrderIds(now = new Date()) {
@@ -55,7 +58,10 @@ export async function createOrder(input: NewOrder): Promise<PlaceResult> {
   if (items.length === 0 || items.length < (input.lines?.length ?? 0)) return { ok: false, error: "generic", detail: "cart" };
 
   const zone = settings.delivery.zones.find((z) => z.id === input.zoneId && z.active);
-  if (!zone) return { ok: false, error: "required" };
+  if (!zone || !isDistrict(input.district)) return { ok: false, error: "required" };
+  // A shopper's zone must deliver to their district, so an address outside Dhaka city can't take its rate. The team
+  // can set any zone on an order they key in.
+  if (!admin && !zonesFor(settings.delivery.zones, input.district).includes(zone)) return { ok: false, error: "generic", detail: "zone" };
 
   const subtotal = items.reduce((sum, item) => sum + item.price * item.qty, 0);
   const fee = deliveryFee(zone, subtotal);
@@ -93,6 +99,7 @@ export async function createOrder(input: NewOrder): Promise<PlaceResult> {
     status: confirmed ? "confirmed" : "new",
     lang,
     customer: { name: input.name, phone: input.phone, address: input.address, note: input.note },
+    district: input.district,
     zone: { id: zone.id, name: zone.name[lang] },
     items,
     subtotal,
@@ -123,7 +130,7 @@ export async function createOrder(input: NewOrder): Promise<PlaceResult> {
     const customer = saved ?? newCustomer(input.phone);
     await Promise.all([
       linkOrder(order),
-      input.verified || !saved ? saveCustomer({ ...customer, name: customer.name || input.name, address: input.address }) : null,
+      input.verified || !saved ? saveCustomer({ ...customer, name: customer.name || input.name, address: input.address, district: input.district }) : null,
     ]);
   } catch (error) {
     console.error("createOrder: link", error);

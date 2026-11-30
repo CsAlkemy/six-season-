@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { isDistrict } from "./districts";
 import type { Dict } from "./i18n";
 import { normalizePhone } from "./pricing";
 
@@ -19,6 +20,8 @@ export const orderFormSchema = z
       .transform((value) => normalizePhone(value) ?? value),
     address: z.string().trim().min(1, msg("errRequired")).min(10, msg("errAddress")).max(400, msg("errTooLong")),
     note: z.string().trim().max(300, msg("errTooLong")),
+    /** Picks the delivery area: placeOrder checks the zone delivers there. */
+    district: z.string(msg("errDistrict")).refine(isDistrict, msg("errDistrict")),
     zoneId: z.string().min(1, msg("errRequired")),
     method: z.string().trim().min(1, msg("errRequired")).max(40),
     trxId: z.string().trim().toUpperCase().max(40, msg("errTooLong")),

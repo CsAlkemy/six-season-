@@ -6,6 +6,7 @@ import { listKeys, readAllJson, readJson, writeJson } from "./blob";
 import type { Post } from "./blog";
 import { withBlur } from "./blur";
 import { DEFAULT_PRODUCTS, DEFAULT_SETTINGS } from "./defaults";
+import { withCoverage } from "./districts";
 import { kindOf } from "./payments";
 import type { Order, PaymentMethod, Product, Settings } from "./types";
 
@@ -35,7 +36,7 @@ function withDefaults(saved: Partial<Settings> | null): Settings {
       social: { ...DEFAULT_SETTINGS.store.social, ...s.store?.social },
       seo: { ...DEFAULT_SETTINGS.store.seo, ...s.store?.seo },
     },
-    delivery: { ...DEFAULT_SETTINGS.delivery, ...s.delivery },
+    delivery: { zones: withCoverage(s.delivery?.zones ?? DEFAULT_SETTINGS.delivery.zones) },
     payments: { methods },
     returns: { ...DEFAULT_SETTINGS.returns, ...s.returns },
     home: {

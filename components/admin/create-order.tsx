@@ -4,6 +4,8 @@ import { useRouter } from "next/navigation";
 import { useEffect, useId, useMemo, useState, useTransition } from "react";
 
 import { createAdminOrder, lookupCustomer } from "@/app/admin/actions";
+import { DistrictPicker } from "@/components/district-picker";
+import { districtName, guessDistrict, isDistrict, zonesFor } from "@/lib/districts";
 import { taka } from "@/lib/i18n";
 import { isCash } from "@/lib/payments";
 import { deliveryFee, methodAvailable, normalizePhone } from "@/lib/pricing";
@@ -35,6 +37,10 @@ interface Draft {
   name: string;
   address: string;
   note: string;
+  /** lib/districts.ts id; picks the zone, which the team can still change. */
+  district: string;
+  /** Picked by hand, so the address stops suggesting one. */
+  districtPicked?: boolean;
   lines: { key: string; qty: number }[];
   zoneId: string;
   methodId: string;
@@ -46,9 +52,10 @@ interface Draft {
 
 const DRAFT_KEY = "mt-admin-order-draft";
 const blankDraft = (zones: DeliveryZone[], methods: PaymentMethod[]): Draft => ({
-  lang: "en", phone: "", name: "", address: "", note: "", lines: [], zoneId: zones[0]?.id ?? "", methodId: methods.find((m) => m.enabled)?.id ?? "cod", trxId: "", adminNote: "", startConfirmed: true, sendSms: true,
+  lang: "en", phone: "", name: "", address: "", note: "", district: "", lines: [], zoneId: zones.length === 1 ? zones[0]!.id : "", methodId: methods.find((m) => m.enabled)?.id ?? "cod", trxId: "", adminNote: "", startConfirmed: true, sendSms: true,
 });
 const maxFor = (o: ProductOption) => Math.min(99, o.stock ?? 99);
+const PICKER = { search: "Search or pick the district", empty: "No match", dhaka: "Dhaka", others: "Other districts" };
 
 /** Figma-style Create order: customer, items, delivery and payment on the left; the totals and Create order on the right. */
 export function CreateOrder({ options, zones, methods, sms }: { options: ProductOption[]; zones: DeliveryZone[]; methods: PaymentMethod[]; /** SMS is set up, so a confirmation text can go out. */ sms: boolean }) {
@@ -59,6 +66,16 @@ export function CreateOrder({ options, zones, methods, sms }: { options: Product
   const [returning, setReturning] = useState<{ orders: number } | null>(null);
   const [pending, start] = useTransition();
   const set = (patch: Partial<Draft>) => setDraft((d) => ({ ...d, ...patch }));
+  /** A district, and the zone that delivers there unless the one set already does. */
+  const forDistrict = (d: Draft, district: string): Draft => {
+    const serving = isDistrict(district) ? zonesFor(zones, district) : [];
+    return { ...d, district, zoneId: serving.some((z) => z.id === d.zoneId) ? d.zoneId : (serving[0]?.id ?? d.zoneId) };
+  };
+  const setAddress = (address: string) =>
+    setDraft((d) => {
+      const guess = d.districtPicked ? null : guessDistrict(address);
+      return guess && guess !== d.district ? forDistrict({ ...d, address }, guess) : { ...d, address };
+    });
   const byKey = useMemo(() => new Map(options.map((o) => [o.key, o])), [options]);
 
   // A saved draft comes back when the page opens again.
@@ -75,6 +92,7 @@ export function CreateOrder({ options, zones, methods, sms }: { options: Product
   const lines = draft.lines.flatMap((l) => (byKey.get(l.key) ? [{ ...l, option: byKey.get(l.key)! }] : []));
   const subtotal = lines.reduce((sum, l) => sum + l.option.price * l.qty, 0);
   const zone = zones.find((z) => z.id === draft.zoneId);
+  const serving = isDistrict(draft.district) ? zonesFor(zones, draft.district) : [];
   const fee = zone && lines.length ? deliveryFee(zone, subtotal) : 0;
   const total = subtotal + fee;
   const available = methods.filter((m) => methodAvailable(m, total));
@@ -92,7 +110,11 @@ export function CreateOrder({ options, zones, methods, sms }: { options: Product
     lookupCustomer(normal).then((found) => {
       if (!live || !found) return;
       setReturning({ orders: found.orders });
-      setDraft((d) => ({ ...d, name: d.name || found.name, address: d.address || found.address }));
+      setDraft((d) => {
+        const next = { ...d, name: d.name || found.name, address: d.address || found.address };
+        const district = d.district || found.district || guessDistrict(next.address) || "";
+        return district !== d.district ? forDistrict(next, district) : next;
+      });
     }).catch(() => {});
     return () => { live = false; };
   }, [normal]);
@@ -101,6 +123,7 @@ export function CreateOrder({ options, zones, methods, sms }: { options: Product
     phone: !normal && "Enter a Bangladeshi mobile number, like 01712345678.",
     name: !draft.name.trim() && "Add the customer's name.",
     address: draft.address.trim().length < 5 && "Add the delivery address.",
+    district: !isDistrict(draft.district) && "Pick the district.",
     items: lines.length === 0 && "Add at least one product.",
     zone: !zone && "Pick a delivery zone.",
     method: !method && "No payment method fits this order.",
@@ -132,7 +155,7 @@ export function CreateOrder({ options, zones, methods, sms }: { options: Product
     if (Object.values(errors).some(Boolean)) return toast.error("Check the highlighted fields");
     start(async () => {
       const r = await createAdminOrder({
-        lang: draft.lang, name: draft.name, phone: draft.phone, address: draft.address, note: draft.note, zoneId: draft.zoneId, methodId: method!.id,
+        lang: draft.lang, name: draft.name, phone: draft.phone, address: draft.address, note: draft.note, district: draft.district, zoneId: draft.zoneId, methodId: method!.id,
         trxId: draft.trxId, lines: lines.map((l) => ({ id: l.option.productId, variant: l.option.variantId, qty: l.qty })),
         adminNote: draft.adminNote, startConfirmed: draft.startConfirmed, sendSms: sms && draft.sendSms,
       });
@@ -177,7 +200,10 @@ export function CreateOrder({ options, zones, methods, sms }: { options: Product
                 </div>
               </div>
             )}
-            <AddressField value={draft.address} error={shown("address")} onChange={(address) => set({ address })} />
+            <AddressField value={draft.address} error={shown("address")} onChange={setAddress} />
+            <FormField label="District" htmlFor="district" error={shown("district")} hint="Filled in from the address when it names one. It picks the delivery zone.">
+              <DistrictPicker id="district" lang="en" labels={PICKER} value={draft.district} invalid={Boolean(shown("district"))} onChange={(district) => setDraft((d) => forDistrict({ ...d, districtPicked: true }, district))} />
+            </FormField>
             <FormField label="Customer's language" hint={sms ? "Used for the product names on the order and the confirmation SMS." : "Used for the product names on the order."}>
               <div role="radiogroup" aria-label="Customer's language" className="inline-flex w-fit rounded-full border border-border-strong p-1">
                 {(["bn", "en"] as const).map((l) => (
@@ -217,8 +243,15 @@ export function CreateOrder({ options, zones, methods, sms }: { options: Product
 
           <ContentCard padding="md" title="Delivery & payment">
             <div className="grid gap-4 sm:grid-cols-2">
-              <FormField label="Delivery zone" htmlFor="zone" error={shown("zone")}>
+              <FormField
+                label="Delivery zone"
+                htmlFor="zone"
+                error={shown("zone")}
+                // The team can override, but should see when it's not what the shop would charge.
+                hint={zone && serving.length > 0 && !serving.includes(zone) ? `Not the usual zone for ${districtName(draft.district, "en")}: the shop would charge ${serving.map((z) => z.name.en).join(" or ")}.` : undefined}
+              >
                 <select id="zone" value={draft.zoneId} onChange={(e) => set({ zoneId: e.target.value })} className="field">
+                  {!zone && <option value="" disabled>Pick the district first</option>}
                   {zones.map((z) => <option key={z.id} value={z.id}>{z.name.en} · {taka(z.fee, "en")}{z.freeAbove ? ` (free above ${taka(z.freeAbove, "en")})` : ""}</option>)}
                 </select>
               </FormField>

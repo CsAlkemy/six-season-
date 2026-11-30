@@ -1,6 +1,7 @@
 import Link from "next/link";
 
 import { COURIER_NAME, isActive } from "@/lib/couriers/meta";
+import { districtName } from "@/lib/districts";
 import { type Dict, taka } from "@/lib/i18n";
 import { paymentName } from "@/lib/payments";
 import type { Lang, Order, OrderStatus } from "@/lib/types";
@@ -135,7 +136,7 @@ export function OrderDetail({ order, lang, d, back }: { order: Order; lang: Lang
         <h2 className="mb-2 text-h4">{d.deliveryArea}</h2>
         <p className="font-semibold">{order.customer.name}</p>
         <p className="whitespace-pre-line text-fg-secondary">{order.customer.address}</p>
-        <p className="text-fg-tertiary">{order.zone.name}</p>
+        <p className="text-fg-tertiary">{[districtName(order.district, lang), order.zone.name].filter(Boolean).join(" · ")}</p>
       </section>
     </div>
   );
