@@ -6,6 +6,7 @@ import { saveStoreSettings } from "@/app/admin/actions";
 import { DEFAULT_SETTINGS } from "@/lib/defaults";
 import type { CouriersView } from "@/lib/couriers/meta";
 import type { EmailView } from "@/lib/email";
+import type { TelegramView } from "@/lib/telegram";
 import { taka } from "@/lib/i18n";
 import { homeSeo } from "@/lib/site";
 import { type DeliveryZone, type Settings, SOCIAL_NAME, SOCIALS } from "@/lib/types";
@@ -40,15 +41,16 @@ const seoDefault = (field: "title" | "description") => ({
 const SEO_DEFAULT = { title: seoDefault("title"), description: seoDefault("description") };
 
 /** Motherhood's layout: a tab list beside the cards (a scroller on phones), one draft across every tab, Save only when something changed. */
-export function SettingsForm({ initial, products, initialTab, email, couriers }: { initial: Settings; products: PickerProduct[]; initialTab?: string; email: EmailView; couriers: CouriersView }) {
+export function SettingsForm({ initial, products, initialTab, email, telegram, couriers }: { initial: Settings; products: PickerProduct[]; initialTab?: string; email: EmailView; telegram: TelegramView; couriers: CouriersView }) {
   const [tab, setTab] = useState<Tab>(TABS.find((t) => t.id === initialTab)?.id ?? "store");
   const [saved, setSaved] = useState(initial);
   const [settings, setSettings] = useState(initial);
   const dirty = JSON.stringify(settings) !== JSON.stringify(saved);
   const [pending, start] = useTransition();
   const [editing, setEditing] = useState<number | null>(null);
-  // These two save on their own; kept here so leaving the tab and coming back shows what was last saved.
+  // These save on their own; kept here so leaving the tab and coming back shows what was last saved.
   const [emailNow, setEmailNow] = useState(email);
+  const [telegramNow, setTelegramNow] = useState(telegram);
   const [couriersNow, setCouriersNow] = useState(couriers);
 
   useEffect(() => {
@@ -160,7 +162,7 @@ export function SettingsForm({ initial, products, initialTab, email, couriers }:
 
           {tab === "payments" && <PaymentsTab methods={settings.payments.methods} onChange={(methods) => setSettings((s) => ({ ...s, payments: { methods } }))} />}
           {tab === "couriers" && <CouriersTab initial={couriersNow} onSaved={setCouriersNow} />}
-          {tab === "notifications" && <NotificationsTab initial={emailNow} onSaved={setEmailNow} />}
+          {tab === "notifications" && <NotificationsTab email={emailNow} telegram={telegramNow} onEmailSaved={setEmailNow} onTelegramSaved={setTelegramNow} />}
         </div>
       </div>
 

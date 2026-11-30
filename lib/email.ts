@@ -1,12 +1,10 @@
+import { type AlertEvents, type AlertStatus, withDefaults } from "./alerts";
 import { maskSecret, openVault, readVault, writeVault } from "./vault";
 
 /**
  * Email alerts to the store's own team, sent through Resend (resend.com: free for 3,000 emails a month, 100 a day).
  * Set up in Admin › Settings › Notifications; the key and addresses are kept in the vault, never in settings.json.
  */
-
-export const EMAIL_EVENTS = ["orders", "stock", "reviews", "couriers"] as const;
-export type EmailEvent = (typeof EMAIL_EVENTS)[number];
 
 export interface EmailConfig {
   /** Resend API key, `re_…`. */
@@ -15,13 +13,7 @@ export interface EmailConfig {
   from: string;
   /** Who gets the alerts. */
   to: string[];
-  events: Record<EmailEvent, boolean>;
-}
-
-/** When the last alert went out, and the last one that didn't, for the settings page. */
-export interface EmailStatus {
-  lastSent?: { at: string; subject: string };
-  lastError?: { at: string; subject: string; message: string };
+  events: AlertEvents;
 }
 
 /** What the settings page gets: everything but the key itself. */
@@ -30,15 +22,14 @@ export interface EmailView {
   keyHint: string;
   from: string;
   to: string[];
-  events: Record<EmailEvent, boolean>;
+  events: AlertEvents;
   /** Saved, but ADMIN_SECRET has changed since, so it can't be read. */
   unreadable: boolean;
-  status: EmailStatus;
+  status: AlertStatus;
 }
 
 export const DEFAULT_FROM = "Matir Taan <onboarding@resend.dev>";
 export const MAX_RECIPIENTS = 5;
-const DEFAULT_EVENTS: Record<EmailEvent, boolean> = { orders: true, stock: true, reviews: true, couriers: true };
 
 const CONFIG = "email";
 const STATUS = "email-status";
@@ -49,27 +40,27 @@ export const validFrom = (from: string) => EMAIL_ADDRESS.test(from) || /^[^<>@\n
 
 export async function loadEmailConfig(): Promise<EmailConfig | null> {
   const saved = await readVault<EmailConfig>(CONFIG);
-  return saved && { ...saved, events: { ...DEFAULT_EVENTS, ...saved.events } };
+  return saved && { ...saved, events: withDefaults(saved.events) };
 }
 
 export const saveEmailConfig = (config: EmailConfig) => writeVault(CONFIG, config);
 
 export async function emailView(): Promise<EmailView> {
-  const [{ value, unreadable }, status] = await Promise.all([openVault<EmailConfig>(CONFIG), readVault<EmailStatus>(STATUS)]);
+  const [{ value, unreadable }, status] = await Promise.all([openVault<EmailConfig>(CONFIG), readVault<AlertStatus>(STATUS)]);
   return {
     hasKey: Boolean(value?.apiKey),
     keyHint: maskSecret(value?.apiKey ?? ""),
     from: value?.from || DEFAULT_FROM,
     to: value?.to ?? [],
-    events: { ...DEFAULT_EVENTS, ...value?.events },
+    events: withDefaults(value?.events),
     unreadable,
     status: status ?? {},
   };
 }
 
-async function record(patch: EmailStatus) {
+async function record(patch: AlertStatus) {
   try {
-    await writeVault(STATUS, { ...(await readVault<EmailStatus>(STATUS)), ...patch });
+    await writeVault(STATUS, { ...(await readVault<AlertStatus>(STATUS)), ...patch });
   } catch (error) {
     console.error("email: status", error);
   }

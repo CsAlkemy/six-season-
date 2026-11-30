@@ -15,8 +15,10 @@ import { createReset, listCustomerOrders, loadCustomer } from "@/lib/customers";
 import { loadAllOrders, loadOrder, loadPosts, loadProducts, loadSettings, refreshStorefront, saveOrder, savePosts, saveProducts, saveSettings } from "@/lib/data";
 import { cleanPostHtml, htmlImages } from "@/lib/post-html";
 import { DEFAULT_SETTINGS } from "@/lib/defaults";
-import { DEFAULT_FROM, EMAIL_ADDRESS, EMAIL_EVENTS, type EmailConfig, type EmailEvent, type EmailView, emailView, MAX_RECIPIENTS, saveEmailConfig, sendEmail, validFrom } from "@/lib/email";
-import { testEmail } from "@/lib/notify";
+import { ALERT_EVENTS, type AlertEvents } from "@/lib/alerts";
+import { DEFAULT_FROM, EMAIL_ADDRESS, type EmailConfig, type EmailView, emailView, MAX_RECIPIENTS, saveEmailConfig, sendEmail, validFrom } from "@/lib/email";
+import { testEmail, testTelegram } from "@/lib/notify";
+import { botOf, CHAT_ID, chatInfo, loadTelegramConfig, recentChats, saveTelegramConfig, sendTelegram, type TelegramChat, type TelegramView, telegramView, TOKEN } from "@/lib/telegram";
 import { readVault } from "@/lib/vault";
 import { MAX_TARGET_MARGIN, type ProductCosts } from "@/lib/costing";
 import { saveProductCosts } from "@/lib/product-costs";
@@ -588,6 +590,9 @@ export async function discardUploads(urls: string[]): Promise<void> {
 
 /* Notifications */
 
+/** Alert switches as the page sent them; any it left out stay on. */
+const eventsOf = (raw: unknown) => Object.fromEntries(ALERT_EVENTS.map((e) => [e, Boolean((raw as Partial<AlertEvents> | null)?.[e] ?? true)])) as AlertEvents;
+
 export interface EmailSettingsInput {
   /** A new Resend key; empty keeps the saved one. */
   apiKey: string;
@@ -595,7 +600,7 @@ export interface EmailSettingsInput {
   from: string;
   /** Addresses separated by commas, spaces or new lines. */
   to: string;
-  events: Record<EmailEvent, boolean>;
+  events: AlertEvents;
 }
 
 export type EmailSaved = { ok: true; view: EmailView } | { ok: false; error: string };
@@ -615,7 +620,7 @@ export async function saveEmailSettings(input: EmailSettingsInput): Promise<Emai
   if (bad) return { ok: false, error: `"${bad.slice(0, 60)}" isn't an email address.` };
   if (to.length > MAX_RECIPIENTS) return { ok: false, error: `Send to ${MAX_RECIPIENTS} addresses at most.` };
   if (apiKey && !to.length) return { ok: false, error: "Add the email address the alerts should go to." };
-  const events = Object.fromEntries(EMAIL_EVENTS.map((e) => [e, Boolean(input?.events?.[e] ?? true)])) as Record<EmailEvent, boolean>;
+  const events = eventsOf(input?.events);
 
   try {
     await saveEmailConfig({ apiKey, from, to, events });
@@ -633,6 +638,82 @@ export async function sendTestEmail(): Promise<EmailSaved> {
   if (!config.to.length) return { ok: false, error: "Add an address to send to first." };
   const sent = await sendEmail(config, testEmail());
   return sent.ok ? { ok: true, view: await emailView() } : sent;
+}
+
+export interface TelegramSettingsInput {
+  /** A new bot token; empty keeps the saved one. */
+  token: string;
+  /** Turns Telegram alerts off: forgets the token and the chat. */
+  remove: boolean;
+  /** The chat's number (picked from the bot's chats, or typed), or a public channel's @name. */
+  chatId: string;
+  events: AlertEvents;
+}
+
+export type TelegramSaved = { ok: true; view: TelegramView } | { ok: false; error: string };
+
+const tokenError = "That doesn't look like a bot token. @BotFather gives it as numbers, a colon, then letters, like 123456789:AAH…";
+
+/**
+ * Telegram alerts' setup. A new token, or a new chat, is checked with Telegram before it's kept, so a mistake shows
+ * here and not as a missing alert. The token never comes back to the page: it's kept in the vault and shown masked.
+ */
+export async function saveTelegramSettings(input: TelegramSettingsInput): Promise<TelegramSaved> {
+  await requireAdmin();
+  const current = await loadTelegramConfig().catch(() => null);
+  const events = eventsOf(input?.events);
+  try {
+    if (input?.remove) {
+      await saveTelegramConfig({ token: "", bot: "", chatId: "", chatTitle: "", events });
+      return { ok: true, view: await telegramView() };
+    }
+    const typed = String(input?.token ?? "").trim();
+    if (typed && !TOKEN.test(typed)) return { ok: false, error: tokenError };
+    const token = typed || current?.token || "";
+    const chatId = String(input?.chatId ?? "").trim().slice(0, 40);
+    if (chatId && !CHAT_ID.test(chatId)) return { ok: false, error: "A chat ID is a number (a group's starts with -), or a public channel's @name." };
+    if (!token) return chatId ? { ok: false, error: "Paste the bot's token first." } : { ok: false, error: "Paste the token @BotFather gave you." };
+    if (!chatId) return { ok: false, error: "Pick the chat the alerts should go to: press Find chats." };
+
+    let bot = current?.bot ?? "";
+    let chatTitle = current?.chatTitle ?? "";
+    let savedChat = chatId;
+    if (token !== current?.token) {
+      const me = await botOf(token);
+      if (!me.ok) return me;
+      bot = me.bot;
+    }
+    if (token !== current?.token || chatId !== current?.chatId) {
+      const found = await chatInfo(token, chatId);
+      if (!found.ok) return found;
+      savedChat = found.chat.id;
+      chatTitle = found.chat.title;
+    }
+    await saveTelegramConfig({ token, bot, chatId: savedChat, chatTitle, events });
+    return { ok: true, view: await telegramView() };
+  } catch (error) {
+    return failed(error) as { ok: false; error: string };
+  }
+}
+
+/** The chats the bot was added to or written in lately, to pick from. Uses the typed token, or else the saved one. */
+export async function findTelegramChats(typedToken: string): Promise<{ ok: true; bot: string; chats: TelegramChat[] } | { ok: false; error: string }> {
+  await requireAdmin();
+  const typed = String(typedToken ?? "").trim();
+  if (typed && !TOKEN.test(typed)) return { ok: false, error: tokenError };
+  const token = typed || (await loadTelegramConfig().catch(() => null))?.token;
+  if (!token) return { ok: false, error: "Paste the token @BotFather gave you first." };
+  return recentChats(token);
+}
+
+/** Sends the test message with what's saved, and says what Telegram answered. */
+export async function sendTestTelegram(): Promise<TelegramSaved> {
+  await requireAdmin();
+  const config = await loadTelegramConfig().catch(() => null);
+  if (!config?.token) return { ok: false, error: "Save a bot token first." };
+  if (!config.chatId) return { ok: false, error: "Pick a chat and save first." };
+  const sent = await sendTelegram(config, testTelegram());
+  return sent.ok ? { ok: true, view: await telegramView() } : sent;
 }
 
 export interface PostDraft {

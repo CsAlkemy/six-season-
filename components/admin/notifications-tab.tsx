@@ -3,28 +3,33 @@
 import { useState, useTransition } from "react";
 
 import { saveEmailSettings, sendTestEmail } from "@/app/admin/actions";
-import type { EmailEvent, EmailView } from "@/lib/email";
+import { ALERT_LABELS } from "@/lib/alerts";
+import type { EmailView } from "@/lib/email";
 import { dhakaTime } from "@/lib/orders";
+import type { TelegramView } from "@/lib/telegram";
 
 import { SwitchRow, toast } from "./controls";
 import { Input } from "./fields";
+import { TelegramAlerts } from "./telegram-alerts";
 import { Button, Callout, ContentCard, StatusPill } from "./ui";
 
-/** The alerts the store can send, in the order the switches show them. */
-const EVENTS: { id: EmailEvent; label: string; description: string }[] = [
-  { id: "orders", label: "New orders", description: "From the store, and the ones the team creates. Wallet and bank orders come with their transaction ID to check." },
-  { id: "stock", label: "Stock running low", description: "When an order takes a size to its low-stock level, or sells it out." },
-  { id: "reviews", label: "New reviews", description: "A buyer's review, waiting for your approval." },
-  { id: "couriers", label: "Courier news", description: "A parcel delivered, coming back, cancelled or stuck, from Steadfast, Pathao or CarryBee." },
-];
-
 const link = "text-fg-brand underline underline-offset-4";
+
+/** Telegram first, as the one a phone rings for; email under it. Each saves on its own. */
+export function NotificationsTab({ email, telegram, onEmailSaved, onTelegramSaved }: { email: EmailView; telegram: TelegramView; onEmailSaved: (view: EmailView) => void; onTelegramSaved: (view: TelegramView) => void }) {
+  return (
+    <div className="flex flex-col gap-10">
+      <TelegramAlerts initial={telegram} onSaved={onTelegramSaved} />
+      <EmailAlerts initial={email} onSaved={onEmailSaved} />
+    </div>
+  );
+}
 
 /**
  * Email alerts, saved on their own (not with the rest of Settings), because the key is a secret: it goes to the server
  * once and only its last characters ever come back.
  */
-export function NotificationsTab({ initial, onSaved }: { initial: EmailView; onSaved: (view: EmailView) => void }) {
+function EmailAlerts({ initial, onSaved }: { initial: EmailView; onSaved: (view: EmailView) => void }) {
   const [view, setViewHere] = useState(initial);
   const setView = (next: EmailView) => {
     setViewHere(next);
@@ -99,7 +104,7 @@ export function NotificationsTab({ initial, onSaved }: { initial: EmailView; onS
       </ContentCard>
 
       <ContentCard padding="md" title="What to email">
-        {EVENTS.map((e) => (
+        {ALERT_LABELS.map((e) => (
           <SwitchRow key={e.id} label={e.label} description={e.description} checked={events[e.id]} onCheckedChange={(on) => setEvents((cur) => ({ ...cur, [e.id]: on }))} />
         ))}
       </ContentCard>
@@ -116,7 +121,7 @@ export function NotificationsTab({ initial, onSaved }: { initial: EmailView; onS
       <div className="flex flex-wrap justify-end gap-3">
         {view.hasKey && <Button variant="outline" disabled={saving} onClick={() => confirm("Remove the key? No more emails will go out until you add one again.") && save(true)}>Remove key</Button>}
         <Button variant="outline" disabled={!dirty || saving} onClick={() => reset(view)}>Discard</Button>
-        <Button loading={saving} disabled={!dirty} onClick={() => save()}>Save notifications</Button>
+        <Button loading={saving} disabled={!dirty} onClick={() => save()}>Save email alerts</Button>
       </div>
     </div>
   );
