@@ -7,6 +7,7 @@ import { DownloadButton, LinkButton, PageBody, PageHeader, Pagination, Tabs } fr
 import { loadAllOrders, loadSettings } from "@/lib/data";
 import { STATUS_LABEL } from "@/lib/orders";
 import { paymentName } from "@/lib/payments";
+import { storeContact } from "@/lib/site";
 import { ORDER_STATUSES, type OrderStatus } from "@/lib/types";
 
 /** "Refresh courier statuses" asks the couriers about up to 24 parcels. Server actions take their time limit from the page (seconds; 60 is allowed on every Vercel plan). */
@@ -72,7 +73,7 @@ export default async function OrdersPage({ searchParams }: PageProps<"/admin/ord
           { param: "range", label: "Date range", fallback: "all", options: [{ value: "all", label: "All time" }, { value: "7", label: "Last 7 days" }, { value: "30", label: "Last 30 days" }, { value: "90", label: "Last 90 days" }] },
         ]}
       />
-      <OrdersTable orders={rows.slice((page - 1) * PAGE, page * PAGE)} filtered={isFiltered || Boolean(status)} clearHref="/admin/orders" />
+      <OrdersTable orders={rows.slice((page - 1) * PAGE, page * PAGE)} filtered={isFiltered || Boolean(status)} clearHref="/admin/orders" store={storeContact(settings.store)} />
       {rows.length > 0 && <Pagination page={page} pageSize={PAGE} total={rows.length} href={(n) => href({ page: String(n) })} noun={["order", "orders"]} />}
     </PageBody>
   );

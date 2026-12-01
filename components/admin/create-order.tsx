@@ -48,11 +48,16 @@ interface Draft {
   adminNote: string;
   startConfirmed: boolean;
   sendSms: boolean;
+  /** As typed, in taka or as a percentage of the products (by `discountIn`); "" for none. */
+  discount: string;
+  discountIn: DiscountUnit;
 }
+
+type DiscountUnit = "taka" | "percent";
 
 const DRAFT_KEY = "mt-admin-order-draft";
 const blankDraft = (zones: DeliveryZone[], methods: PaymentMethod[]): Draft => ({
-  lang: "en", phone: "", name: "", address: "", note: "", district: "", lines: [], zoneId: zones.length === 1 ? zones[0]!.id : "", methodId: methods.find((m) => m.enabled)?.id ?? "cod", trxId: "", adminNote: "", startConfirmed: true, sendSms: true,
+  lang: "en", phone: "", name: "", address: "", note: "", district: "", lines: [], zoneId: zones.length === 1 ? zones[0]!.id : "", methodId: methods.find((m) => m.enabled)?.id ?? "cod", trxId: "", adminNote: "", startConfirmed: true, sendSms: true, discount: "", discountIn: "taka",
 });
 const maxFor = (o: ProductOption) => Math.min(99, o.stock ?? 99);
 const PICKER = { search: "Search or pick the district", empty: "No match", dhaka: "Dhaka", others: "Other districts" };
@@ -64,6 +69,7 @@ export function CreateOrder({ options, zones, methods, sms }: { options: Product
   const [attempted, setAttempted] = useState(false);
   const [picking, setPicking] = useState(false);
   const [returning, setReturning] = useState<{ orders: number } | null>(null);
+  const [discountOpen, setDiscountOpen] = useState(false);
   const [pending, start] = useTransition();
   const set = (patch: Partial<Draft>) => setDraft((d) => ({ ...d, ...patch }));
   /** A district, and the zone that delivers there unless the one set already does. */
@@ -94,7 +100,11 @@ export function CreateOrder({ options, zones, methods, sms }: { options: Product
   const zone = zones.find((z) => z.id === draft.zoneId);
   const serving = isDistrict(draft.district) ? zonesFor(zones, draft.district) : [];
   const fee = zone && lines.length ? deliveryFee(zone, subtotal) : 0;
-  const total = subtotal + fee;
+  // The team's discount comes off the products only, so it can't take more than they cost (the server checks again).
+  const typed = draft.discount.trim() === "" ? 0 : Number(draft.discount);
+  const discountProblem = !Number.isFinite(typed) ? "Enter a number, like 50." : draft.discountIn === "percent" ? typed > 100 && "It can't be more than 100%." : typed > subtotal && `It's more than the products cost (${taka(subtotal, "en")}).`;
+  const discount = discountProblem ? 0 : Math.round(draft.discountIn === "percent" ? (subtotal * typed) / 100 : typed);
+  const total = subtotal - discount + fee;
   const available = methods.filter((m) => methodAvailable(m, total));
   const method = available.find((m) => m.id === draft.methodId) ?? available[0];
   useEffect(() => {
@@ -127,8 +137,11 @@ export function CreateOrder({ options, zones, methods, sms }: { options: Product
     items: lines.length === 0 && "Add at least one product.",
     zone: !zone && "Pick a delivery zone.",
     method: !method && "No payment method fits this order.",
+    discount: discountProblem,
   };
   const shown = (key: keyof typeof errors) => (attempted ? errors[key] || undefined : undefined);
+  // Once there are products to measure it against, a discount that's too big says so as it's typed.
+  const discountError = lines.length > 0 ? errors.discount || undefined : shown("discount");
 
   const addOption = (o: ProductOption) =>
     setDraft((d) => {
@@ -148,6 +161,7 @@ export function CreateOrder({ options, zones, methods, sms }: { options: Product
     try { localStorage.removeItem(DRAFT_KEY); } catch {}
     setDraft(blankDraft(zones, methods));
     setAttempted(false);
+    setDiscountOpen(false);
   };
 
   const submit = () => {
@@ -157,7 +171,7 @@ export function CreateOrder({ options, zones, methods, sms }: { options: Product
       const r = await createAdminOrder({
         lang: draft.lang, name: draft.name, phone: draft.phone, address: draft.address, note: draft.note, district: draft.district, zoneId: draft.zoneId, methodId: method!.id,
         trxId: draft.trxId, lines: lines.map((l) => ({ id: l.option.productId, variant: l.option.variantId, qty: l.qty })),
-        adminNote: draft.adminNote, startConfirmed: draft.startConfirmed, sendSms: sms && draft.sendSms,
+        adminNote: draft.adminNote, startConfirmed: draft.startConfirmed, sendSms: sms && draft.sendSms, discount,
       });
       if (!r.ok) return toast.error(r.error);
       try { localStorage.removeItem(DRAFT_KEY); } catch {}
@@ -276,9 +290,23 @@ export function CreateOrder({ options, zones, methods, sms }: { options: Product
           <ContentCard padding="md" title="Order summary">
             <dl className="flex flex-col gap-4">
               <Row label="Subtotal" value={taka(subtotal, "en")} />
+              {discount > 0 && <Row label={draft.discountIn === "percent" ? `Discount · ${typed}%` : "Discount"} value={`−${taka(discount, "en")}`} />}
               <Row label={`Delivery${zone ? ` · ${zone.name.en}` : ""}`} value={!zone || lines.length === 0 ? "—" : fee ? taka(fee, "en") : "Free"} />
               <div className="flex justify-between gap-4 text-h4 text-fg-primary"><dt>Total</dt><dd>{taka(total, "en")}</dd></div>
             </dl>
+            {discountOpen || draft.discount !== "" ? (
+              <DiscountField
+                value={draft.discount}
+                unit={draft.discountIn}
+                error={discountError}
+                autoFocus={discountOpen}
+                onChange={(discount) => set({ discount })}
+                onUnit={(discountIn) => set({ discountIn })}
+                onRemove={() => { set({ discount: "" }); setDiscountOpen(false); }}
+              />
+            ) : (
+              <Button variant="link" size="inline" className="self-start" onClick={() => setDiscountOpen(true)}>+ Add a discount</Button>
+            )}
             <Button className="w-full" loading={pending} onClick={submit}>Create order</Button>
             <SwitchRow label="Start as confirmed" description="You've already agreed it with the customer" checked={draft.startConfirmed} onCheckedChange={(startConfirmed) => set({ startConfirmed })} />
             {sms && <SwitchRow label="Send confirmation SMS" checked={draft.sendSms} onCheckedChange={(sendSms) => set({ sendSms })} />}
@@ -297,6 +325,28 @@ function Row({ label, value }: { label: string; value: string }) {
     <div className="flex justify-between gap-4 text-body-sm">
       <dt className="text-fg-secondary">{label}</dt>
       <dd className="font-semibold text-fg-primary">{value}</dd>
+    </div>
+  );
+}
+
+/** A discount for this order, in taka or as a percentage of the products: for a regular customer, a make-good, a price agreed on the phone. */
+function DiscountField({ value, unit, error, autoFocus, onChange, onUnit, onRemove }: { value: string; unit: DiscountUnit; error?: React.ReactNode; autoFocus: boolean; onChange: (value: string) => void; onUnit: (unit: DiscountUnit) => void; onRemove: () => void }) {
+  const id = useId();
+  return (
+    <div className="grid gap-2">
+      <div className="flex items-center justify-between gap-4">
+        <label htmlFor={id} className="text-label-md text-fg-primary">Discount</label>
+        <Button variant="link" size="inline" className="text-fg-secondary" onClick={onRemove}>Remove</Button>
+      </div>
+      <div className="flex gap-2">
+        <input id={id} autoFocus={autoFocus} inputMode="decimal" value={value} placeholder="0" aria-invalid={error ? true : undefined} onChange={(e) => onChange(e.target.value.replace(/[^\d.]/g, ""))} className="field min-w-0 flex-1" />
+        <div role="radiogroup" aria-label="Discount in" className="inline-flex shrink-0 rounded-full border border-border-strong p-1">
+          {(["taka", "percent"] as const).map((u) => (
+            <button key={u} type="button" role="radio" aria-checked={unit === u} aria-label={u === "taka" ? "Taka" : "Percent"} onClick={() => onUnit(u)} className={cn("min-w-11 rounded-full px-3 text-label-md transition-colors", unit === u ? "bg-brand text-fg-inverse" : "text-fg-secondary hover:bg-muted")}>{u === "taka" ? "৳" : "%"}</button>
+          ))}
+        </div>
+      </div>
+      {error ? <p className="text-caption text-fg-error">{error}</p> : <p className="text-caption text-fg-tertiary">Comes off the products, not delivery. The customer sees it on the invoice.</p>}
     </div>
   );
 }

@@ -26,7 +26,7 @@ export async function GET(request: Request) {
       (!q || [o.no, o.customer.name, o.customer.phone].some((v) => v.toLowerCase().includes(q))),
   );
   const rows = [
-    ["Order", "Date", "Status", "Name", "Phone", "Address", "District", "Area", "Items", "Subtotal", "Delivery", "Total", "Payment", "TrxID", "Note"],
+    ["Order", "Date", "Status", "Name", "Phone", "Address", "District", "Area", "Items", "Subtotal", "Discount", "Delivery", "Total", "Payment", "TrxID", "Note"],
     ...orders.map((o) => [
       o.no,
       new Date(o.createdAt).toLocaleString("en-GB", { timeZone: "Asia/Dhaka" }),
@@ -38,6 +38,7 @@ export async function GET(request: Request) {
       o.zone.name,
       o.items.map((i) => `${i.name} (${i.unit}) x${i.qty}`).join("; "),
       o.subtotal,
+      o.discount ?? 0,
       o.deliveryFee,
       o.total,
       paymentName(o.payment, "en"),

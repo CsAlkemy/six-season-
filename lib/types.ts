@@ -314,6 +314,8 @@ export interface Order {
   zone: { id: string; name: string };
   items: OrderItem[];
   subtotal: number;
+  /** Taka the team took off the products on an order they keyed in; missing when none. `total` is already net of it. */
+  discount?: number;
   deliveryFee: number;
   total: number;
   /** `name` and `kind` are a snapshot, so the order still reads right after the method is renamed or removed. Missing on older orders. */

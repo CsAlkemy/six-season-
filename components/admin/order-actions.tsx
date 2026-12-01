@@ -1,28 +1,31 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useState, useTransition } from "react";
-import { createPortal } from "react-dom";
+import { useState, useTransition } from "react";
 
 import { advanceOrder, cancelOrder, saveOrderNote } from "@/app/admin/actions";
 import { taka } from "@/lib/i18n";
 import { paymentIsCash, paymentName } from "@/lib/payments";
 import { COURIER_NAME, FAILED_STAGES } from "@/lib/couriers/meta";
-import { withDistrict } from "@/lib/districts";
-import { canCancel, dhakaTime, itemCount, NEXT_STEP } from "@/lib/orders";
+import { canCancel, itemCount, NEXT_STEP } from "@/lib/orders";
+import type { StoreContact } from "@/lib/site";
 import type { Order } from "@/lib/types";
 
 import { Modal, toast } from "./controls";
+import { PrintSheets, usePrint } from "./print-docs";
 import { Button, ContentCard } from "./ui";
 
-/** The header's two buttons: print the packing slip, and move the order one step on. */
-export function OrderHeaderActions({ order }: { order: Order }) {
+/** The header's buttons: print the invoice or the packing slip (which ⌘P prints too), and move the order one step on. */
+export function OrderHeaderActions({ order, store }: { order: Order; store: StoreContact }) {
   const router = useRouter();
   const [busy, start] = useTransition();
+  const printer = usePrint("slip");
   const next = NEXT_STEP[order.status];
   return (
     <>
-      <Button variant="outline" onClick={() => window.print()}>Print packing slip</Button>
+      <PrintSheets ref={printer.root} doc={printer.doc} orders={[order]} store={store} />
+      <Button variant="outline" onClick={() => printer.print("invoice")}>Print invoice</Button>
+      <Button variant="outline" onClick={() => printer.print("slip")}>Print slip</Button>
       {next && (
         <Button
           loading={busy}
@@ -117,30 +120,5 @@ export function OrderNoteCard({ id, note }: { id: string; note: string }) {
         router.refresh();
       })}>Save note</Button>
     </ContentCard>
-  );
-}
-
-/** The packing slip: portalled into <body>, hidden on screen, and the only thing a print shows. */
-export function PackingSlip({ order }: { order: Order }) {
-  const [root, setRoot] = useState<HTMLElement | null>(null);
-  useEffect(() => setRoot(document.body), []);
-  if (!root) return null;
-  return createPortal(
-    <div data-print-root className="hidden bg-white p-10 text-black print:block">
-      <div className="flex items-start justify-between border-b border-black pb-4">
-        <div><p className="text-h4">Matir Taan</p><p>Packing slip</p></div>
-        <div className="text-right"><p className="text-h4">#{order.no}</p><p>{dhakaTime(order.createdAt)}</p></div>
-      </div>
-      <div className="grid grid-cols-2 gap-6 py-4">
-        <div><p className="font-bold">Deliver to</p><p>{order.customer.name}</p><p>{order.customer.phone}</p><p className="whitespace-pre-line">{withDistrict(order.customer.address, order.district, order.lang)}</p><p>{order.zone.name}</p></div>
-        <div className="text-right"><p className="font-bold">Collect</p><p className="text-h4">{paymentIsCash(order.payment) ? taka(order.total, "en") : "Paid"}</p><p>{paymentName(order.payment, "en")}</p></div>
-      </div>
-      <table className="w-full border-t border-black text-left">
-        <thead><tr><th className="py-2">Item</th><th>Size</th><th className="text-right">Qty</th></tr></thead>
-        <tbody>{order.items.map((item, i) => <tr key={i} className="border-t border-gray-300"><td className="py-2">☐ {item.name}</td><td>{item.unit}</td><td className="text-right">{item.qty}</td></tr>)}</tbody>
-      </table>
-      {order.customer.note && <p className="mt-4 border border-black p-2">Customer note: {order.customer.note}</p>}
-    </div>,
-    root,
   );
 }

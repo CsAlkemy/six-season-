@@ -81,6 +81,7 @@ export function notifyNewOrder(order: Order, alerts: StockAlert[]) {
   const items = order.items.map((item) => [`${item.name} · ${item.unit} × ${item.qty}`, money(item.price * item.qty)] as [string, string]);
   const totals: [string, string][] = [
     ["Subtotal", money(order.subtotal)],
+    ...(order.discount ? [["Discount", `−${money(order.discount)}`] as [string, string]] : []),
     [`Delivery · ${order.zone.name}`, order.deliveryFee ? money(order.deliveryFee) : "Free"],
     ["Total", money(order.total)],
   ];

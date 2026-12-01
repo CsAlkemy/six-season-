@@ -183,6 +183,8 @@ export interface AdminOrderInput {
   startConfirmed: boolean;
   /** Ignored while SMS is off. */
   sendSms: boolean;
+  /** Whole taka off the products; 0 for none. The form turns a percentage into taka. */
+  discount: number;
 }
 
 /** A returning customer's saved details, so a repeat phone order starts filled in. */
@@ -207,6 +209,8 @@ export async function createAdminOrder(input: AdminOrderInput): Promise<{ ok: tr
   if (!isDistrict(input?.district)) return { ok: false, error: "Pick the customer's district." };
   if (!Array.isArray(input.lines) || input.lines.length === 0) return { ok: false, error: "Add at least one product." };
   if (input.lines.length > 30) return { ok: false, error: "That's too many lines for one order." };
+  const discount = Number(input.discount ?? 0);
+  if (!Number.isFinite(discount) || discount < 0) return { ok: false, error: "The discount has to be a positive amount." };
 
   const result = await createOrder({
     lang,
@@ -221,10 +225,11 @@ export async function createAdminOrder(input: AdminOrderInput): Promise<{ ok: tr
     methodId: String(input.methodId ?? ""),
     trxId: String(input.trxId ?? "").trim().toUpperCase().slice(0, 40),
     lines: input.lines.map((l) => ({ id: String(l.id), variant: l.variant ? String(l.variant) : undefined, qty: Number(l.qty) })),
-    admin: { startConfirmed: Boolean(input.startConfirmed), adminNote: String(input.adminNote ?? "").trim().slice(0, 1000) },
+    admin: { startConfirmed: Boolean(input.startConfirmed), adminNote: String(input.adminNote ?? "").trim().slice(0, 1000), discount: Math.round(discount) },
   });
   if (!result.ok) {
     if (result.detail === "cart") return { ok: false, error: "A product is sold out or doesn't have that many left. Check the quantities." };
+    if (result.detail === "discount") return { ok: false, error: "The discount is more than the products cost." };
     if (result.detail === "payment") return { ok: false, error: "That payment method isn't available for this order. Check it's switched on and the total is within its limit." };
     return { ok: false, error: "Pick a delivery zone and a payment method." };
   }

@@ -67,3 +67,20 @@ export function snippet(text: string, max = 155): string {
   const cut = flat.slice(0, max);
   return `${cut.slice(0, cut.lastIndexOf(" ") > max * 0.6 ? cut.lastIndexOf(" ") : max).replace(/[\s,.;:–—-]+$/, "")}…`;
 }
+
+/** What an invoice or packing slip prints about the store; settings left empty come through as "" and are left off. */
+export interface StoreContact {
+  phone: string;
+  email: string;
+  address: string;
+  /** The store's address on the web without "https://www.", e.g. matirtaan.com.bd. */
+  site: string;
+}
+
+export const storeContact = (store: Settings["store"]): StoreContact => ({
+  // The WhatsApp number stands in when no phone is set, written the local way (01…) as customers dial it.
+  phone: store.phone.trim() || waNumber(store.whatsapp).replace(/^88(?=01)/, ""),
+  email: store.email.trim(),
+  address: store.address.en.trim(),
+  site: new URL(SITE_URL).host.replace(/^www\./, ""),
+});

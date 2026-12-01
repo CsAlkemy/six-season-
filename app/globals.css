@@ -1034,9 +1034,12 @@ dialog.adm-dialog::backdrop {
   animation: adm-in 0.14s ease-out;
 }
 
-/* Printing an order's slip: only the sheet portalled into <body> prints, whatever scroll boxes the page sits in. */
+/*
+ * Printing invoices and packing slips (components/admin/print-docs.tsx): while their sheets are portalled into <body>,
+ * they're all that prints, whatever scroll boxes the page sits in. Without them a page prints as it is.
+ */
 @media print {
-  [data-admin] body > *:not([data-print-root]) {
+  [data-admin] body:has(> [data-print-root]) > *:not([data-print-root]) {
     display: none !important;
   }
 }

@@ -2,17 +2,18 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
-import { OrderActionsCard, OrderHeaderActions, OrderNoteCard, PackingSlip } from "@/components/admin/order-actions";
+import { OrderActionsCard, OrderHeaderActions, OrderNoteCard } from "@/components/admin/order-actions";
 import { ShipmentCard } from "@/components/admin/shipment-card";
 import { canCancelByApi, connected, loadAccounts, needsPlace, placeRequired } from "@/lib/couriers";
 import { Avatar, buttonClass, ContentCard, Icon, Labelled, LinkButton, OrderPill, PageBody, PageHeader, StatusPill } from "@/components/admin/ui";
 import { listCustomerOrders } from "@/lib/customers";
 import { districtName } from "@/lib/districts";
-import { loadOrder, loadProducts } from "@/lib/data";
+import { loadOrder, loadProducts, loadSettings } from "@/lib/data";
 import { taka } from "@/lib/i18n";
 import { paymentIsCash, paymentName } from "@/lib/payments";
 import { dhakaTime, historyOf, paymentState, STATUS_LABEL } from "@/lib/orders";
 import { reviewRequest } from "@/lib/review-request";
+import { storeContact } from "@/lib/site";
 import { ORDER_STATUSES } from "@/lib/types";
 
 const FLOW = ORDER_STATUSES.filter((s) => s !== "cancelled");
@@ -47,7 +48,7 @@ export default async function OrderPage({ params }: PageProps<"/admin/orders/[id
   }
   const history = historyOf(order);
   const pay = paymentState(order);
-  const [orderCount, accounts] = await Promise.all([listCustomerOrders(order.customer.phone).then((list) => list.length).catch(() => 0), loadAccounts().catch(() => null)]);
+  const [orderCount, accounts, settings] = await Promise.all([listCustomerOrders(order.customer.phone).then((list) => list.length).catch(() => 0), loadAccounts().catch(() => null), loadSettings()]);
   const couriers = accounts ? connected(accounts).map((id) => ({ id, places: needsPlace(id), placeRequired: placeRequired(id), cancels: canCancelByApi(id) })) : [];
   const cancelled = order.status === "cancelled";
   // A delivered order is the moment to ask for a review: the message is ready to send on WhatsApp.
@@ -63,7 +64,7 @@ export default async function OrderPage({ params }: PageProps<"/admin/orders/[id
           crumbs={[{ label: "Orders", href: "/admin/orders" }, { label: `#${order.no}` }]}
           title={`Order #${order.no}`}
           description={[`Placed ${dhakaTime(order.createdAt)}`, order.source === "admin" ? "Created by the team" : order.lang === "bn" ? "Bangla store" : "English store", PAY_NOTE(order)].join(" · ")}
-          actions={<OrderHeaderActions order={order} />}
+          actions={<OrderHeaderActions order={order} store={storeContact(settings.store)} />}
         />
 
         <div className="flex items-start gap-4 max-lg:flex-col">
@@ -79,6 +80,7 @@ export default async function OrderPage({ params }: PageProps<"/admin/orders/[id
               </ul>
               <dl className="flex flex-col gap-2 border-t border-border px-6 pt-4 pb-2">
                 <Row label="Subtotal">{taka(order.subtotal, "en")}</Row>
+                {order.discount ? <Row label="Discount">−{taka(order.discount, "en")}</Row> : null}
                 <Row label={`Delivery · ${order.zone.name}`}>{order.deliveryFee ? taka(order.deliveryFee, "en") : "Free"}</Row>
                 <div className="flex items-center justify-between gap-4 border-t border-border pt-3 text-h4"><dt>Total</dt><dd>{taka(order.total, "en")}</dd></div>
               </dl>
@@ -156,7 +158,6 @@ export default async function OrderPage({ params }: PageProps<"/admin/orders/[id
           </div>
         </div>
       </PageBody>
-      <PackingSlip order={order} />
     </>
   );
 }

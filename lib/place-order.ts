@@ -26,11 +26,14 @@ export interface NewOrder {
   methodId: string;
   trxId: string;
   lines: { id: string; variant?: string; qty: number }[];
-  /** Orders the team keys in for a phone or walk-in customer: hidden products can be sold, a transaction ID can wait, and it may start confirmed. */
-  admin?: { startConfirmed: boolean; adminNote: string };
+  /**
+   * Orders the team keys in for a phone or walk-in customer: hidden products can be sold, a transaction ID can wait,
+   * it may start confirmed, and it may carry a discount (whole taka off the products, never more than they cost).
+   */
+  admin?: { startConfirmed: boolean; adminNote: string; discount?: number };
 }
 
-export type PlaceResult = { ok: true; order: Order } | { ok: false; error: "required" | "generic"; detail?: "cart" | "payment" | "zone" };
+export type PlaceResult = { ok: true; order: Order } | { ok: false; error: "required" | "generic"; detail?: "cart" | "payment" | "zone" | "discount" };
 
 /** "MT-261029-4821" for people, and a Blob key that sorts newest first and can't be guessed. */
 export function newOrderIds(now = new Date()) {
@@ -64,8 +67,11 @@ export async function createOrder(input: NewOrder): Promise<PlaceResult> {
   if (!admin && !zonesFor(settings.delivery.zones, input.district).includes(zone)) return { ok: false, error: "generic", detail: "zone" };
 
   const subtotal = items.reduce((sum, item) => sum + item.price * item.qty, 0);
+  // Free delivery is earned on the products' price before any discount, as the team sees it while keying the order in.
   const fee = deliveryFee(zone, subtotal);
-  const total = subtotal + fee;
+  const discount = Math.round(Number(admin?.discount) || 0);
+  if (discount < 0 || discount > subtotal) return { ok: false, error: "generic", detail: "discount" };
+  const total = subtotal - discount + fee;
 
   const method = settings.payments.methods.find((m) => m.id === input.methodId);
   if (!method || !methodAvailable(method, total)) return { ok: false, error: "generic", detail: "payment" };
@@ -103,6 +109,7 @@ export async function createOrder(input: NewOrder): Promise<PlaceResult> {
     zone: { id: zone.id, name: zone.name[lang] },
     items,
     subtotal,
+    ...(discount ? { discount } : {}),
     deliveryFee: fee,
     total,
     payment: { method: method.id, trxId, name: method.name, kind: kindOf(method) },

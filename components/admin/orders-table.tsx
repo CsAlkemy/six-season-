@@ -9,8 +9,10 @@ import { COURIER_NAME, STAGE_LABEL, STAGE_TONE } from "@/lib/couriers/meta";
 import { taka } from "@/lib/i18n";
 import { paymentName } from "@/lib/payments";
 import { dhakaTime, itemCount, NEXT_STEP, paymentState, STATUS_LABEL, STATUS_TONE } from "@/lib/orders";
+import type { StoreContact } from "@/lib/site";
 import type { Order } from "@/lib/types";
 
+import { PrintSheets, usePrint } from "./print-docs";
 import { BulkBar, CopyButton, DataTable, Menu, toast, type Column } from "./controls";
 import { Button, cn, EmptyState, Icon, OrderPill, StatusPill } from "./ui";
 
@@ -36,11 +38,12 @@ function StatusCell({ order, onMove, busy }: { order: Order; onMove: (order: Ord
   );
 }
 
-/** The orders list: a table from lg up (row click opens the order, ticked rows move together) and cards below. */
-export function OrdersTable({ orders, filtered, clearHref }: { orders: Order[]; filtered: boolean; clearHref: string }) {
+/** The orders list: a table from lg up (row click opens the order; ticked rows move on, print and export together) and cards below. */
+export function OrdersTable({ orders, filtered, clearHref, store }: { orders: Order[]; filtered: boolean; clearHref: string; store: StoreContact }) {
   const router = useRouter();
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [busy, start] = useTransition();
+  const printer = usePrint();
 
   const run = (job: () => Promise<{ ok: true } | { ok: false; error: string }>, done?: string) =>
     start(async () => {
@@ -83,6 +86,7 @@ export function OrdersTable({ orders, filtered, clearHref }: { orders: Order[]; 
 
   return (
     <>
+      <PrintSheets ref={printer.root} doc={printer.doc} orders={chosen} store={store} />
       <div className="max-lg:hidden">
         <DataTable
           label="Orders"
@@ -125,6 +129,8 @@ export function OrdersTable({ orders, filtered, clearHref }: { orders: Order[]; 
         onClear={() => setPicked(new Set())}
         actions={[
           { label: movable.length ? `Move ${movable.length} one step on` : "Nothing to move on", disabled: movable.length === 0, onSelect: () => run(() => advanceOrders(movable.map((o) => o.id)), `${movable.length} ${movable.length === 1 ? "order" : "orders"} moved on`) },
+          { label: `Print ${chosen.length} ${chosen.length === 1 ? "slip" : "slips"}`, onSelect: () => printer.print("slip") },
+          { label: `Print ${chosen.length} ${chosen.length === 1 ? "invoice" : "invoices"}`, onSelect: () => printer.print("invoice") },
           { label: `Export ${picked.size}`, onSelect: () => { window.location.href = `/admin/orders/export?nos=${chosen.map((o) => o.no).join(",")}`; } },
         ]}
       />

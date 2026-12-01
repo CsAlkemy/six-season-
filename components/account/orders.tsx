@@ -126,6 +126,7 @@ export function OrderDetail({ order, lang, d, back }: { order: Order; lang: Lang
         ))}
         <div className="space-y-2 p-6">
           <Row label={d.subtotal} value={taka(order.subtotal, lang)} />
+          {order.discount ? <Row label={d.discount} value={`−${taka(order.discount, lang)}`} /> : null}
           <Row label={d.delivery} value={order.deliveryFee === 0 ? d.free : taka(order.deliveryFee, lang)} />
           <Row label={d.total} value={taka(order.total, lang)} strong />
           <p className="pt-2 text-body-sm text-fg-tertiary">{paymentName(order.payment, lang)}</p>
