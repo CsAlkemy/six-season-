@@ -101,10 +101,18 @@ export function ProductForm({ product, costs }: { product: Product | null; costs
   const benefitPhotos = draft.benefitPhotos ?? [];
   const setBenefits = (list: Benefit[]) => set({ benefits: list });
   const setBenefit = (i: number, patch: Partial<Benefit>) => setBenefits(benefits.map((b, j) => (j === i ? { ...b, ...patch } : b)));
+  // One benefit shows at a time, like a carousel; the badges above it pick which. Kept in range as the list changes.
+  const [benefitAt, setBenefitAt] = useState(0);
+  const at = Math.min(benefitAt, Math.max(benefits.length - 1, 0));
   const moveBenefit = (i: number, by: -1 | 1) => {
     const list = [...benefits];
     [list[i], list[i + by]] = [list[i + by]!, list[i]!];
     setBenefits(list);
+    setBenefitAt(i + by);
+  };
+  const addBenefit = () => {
+    setBenefits([...benefits, { icon: "leaf", title: blankText(), text: blankText() }]);
+    setBenefitAt(benefits.length);
   };
   const suggested = starterBenefits(draft.category);
   const [uploadingBenefit, setUploadingBenefit] = useState(false);
@@ -212,7 +220,7 @@ export function ProductForm({ product, costs }: { product: Product | null; costs
           <ContentCard
             title="Benefits"
             subtitle="Round badges on a dotted path beside the photo, on the product page."
-            action={<Button variant="secondary" disabled={benefits.length >= MAX_BENEFITS} onClick={() => setBenefits([...benefits, { icon: "leaf", title: blankText(), text: blankText() }])}>+ Add benefit</Button>}
+            action={<Button variant="secondary" disabled={benefits.length >= MAX_BENEFITS} onClick={addBenefit}>+ Add benefit</Button>}
           >
             <p className="text-caption text-fg-secondary">
               Up to {MAX_BENEFITS}; more than 4 make a second bend with the second photo. The first line is bold and the second lighter, as in &ldquo;Complete protein / helps build muscle&rdquo;. Keep to what you can stand behind: what&apos;s in it, how it cooks, how it&apos;s made. No cure or prevention claims.
@@ -220,38 +228,66 @@ export function ProductForm({ product, costs }: { product: Product | null; costs
             {benefits.length === 0 && (
               <div className="flex flex-wrap items-center justify-between gap-3 rounded-md bg-muted p-4 text-caption text-fg-secondary">
                 None, so the section is hidden.
-                {suggested.length > 0 && <Button variant="outline" size="sm" onClick={() => setBenefits(suggested)}>Use the suggested {suggested.length}</Button>}
+                {suggested.length > 0 && <Button variant="outline" size="sm" onClick={() => { setBenefits(suggested); setBenefitAt(0); }}>Use the suggested {suggested.length}</Button>}
               </div>
             )}
-            <ol className="flex flex-col gap-3">
-              {benefits.map((b, i) => {
-                const n = i + 1;
-                const line = (key: "title" | "text", lang: Lang) => (
-                  <FormField label={`${key === "title" ? "First line" : "Second line"} · ${LANG_NAME[lang]}`} htmlFor={`benefit-${i}-${key}-${lang}`}>
-                    <input
-                      id={`benefit-${i}-${key}-${lang}`}
-                      lang={lang}
-                      maxLength={key === "title" ? 40 : 60}
-                      value={b[key][lang]}
-                      placeholder={{ title: { bn: "পূর্ণাঙ্গ প্রোটিন", en: "Complete protein" }, text: { bn: "পেশি গঠনে সাহায্য করে", en: "helps build muscle" } }[key][lang]}
-                      onChange={(e) => setBenefit(i, { [key]: { ...b[key], [lang]: e.target.value } })}
-                      className={cellField}
-                    />
-                  </FormField>
-                );
-                return (
-                  <li key={i} className="flex flex-col gap-4 rounded-md border border-border p-4">
+            {benefits.length > 0 && (() => {
+              const b = benefits[at]!;
+              const n = at + 1;
+              const line = (key: "title" | "text", lang: Lang) => (
+                <FormField label={`${key === "title" ? "First line" : "Second line"} · ${LANG_NAME[lang]}`} htmlFor={`benefit-${key}-${lang}`}>
+                  <input
+                    id={`benefit-${key}-${lang}`}
+                    lang={lang}
+                    maxLength={key === "title" ? 40 : 60}
+                    value={b[key][lang]}
+                    placeholder={{ title: { bn: "পূর্ণাঙ্গ প্রোটিন", en: "Complete protein" }, text: { bn: "পেশি গঠনে সাহায্য করে", en: "helps build muscle" } }[key][lang]}
+                    onChange={(e) => setBenefit(at, { [key]: { ...b[key], [lang]: e.target.value } })}
+                    className={cellField}
+                  />
+                </FormField>
+              );
+              return (
+                <div className="flex flex-col gap-3">
+                  {/* Every benefit as its badge, in order: the one being edited is ringed, and a red dot marks one still missing its first line. */}
+                  <div className="flex items-center gap-2">
+                    <Button variant="ghost" size="icon" aria-label="Previous benefit" disabled={at === 0} onClick={() => setBenefitAt(at - 1)}><Icon name="chevronLeft" /></Button>
+                    <div role="tablist" aria-label="Benefits" className="flex min-w-0 flex-1 flex-wrap justify-center gap-2.5 py-1">
+                      {benefits.map((x, i) => {
+                        const unfinished = !x.title.bn || !x.title.en;
+                        return (
+                          <button
+                            key={i}
+                            type="button"
+                            role="tab"
+                            aria-selected={i === at}
+                            aria-label={`Benefit ${i + 1}: ${x.title.en || x.title.bn || "not written yet"}${unfinished ? ", first line missing" : ""}`}
+                            title={x.title.en || x.title.bn || `Benefit ${i + 1}`}
+                            onClick={() => setBenefitAt(i)}
+                            className={cn("relative grid size-10 shrink-0 place-items-center rounded-full bg-butter-100 text-fg-primary transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand", i === at ? "ring-2 ring-brand ring-offset-2 ring-offset-surface" : "opacity-55 hover:opacity-100")}
+                          >
+                            <BenefitIcon name={x.icon} className="size-5" />
+                            {unfinished && <span aria-hidden className="absolute -top-0.5 -right-0.5 size-2.5 rounded-full border-2 border-surface bg-fg-error" />}
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <Button variant="ghost" size="icon" aria-label="Next benefit" disabled={at === benefits.length - 1} onClick={() => setBenefitAt(at + 1)}><Icon name="chevronRight" /></Button>
+                  </div>
+
+                  <div role="tabpanel" aria-label={`Benefit ${n} of ${benefits.length}`} className="flex flex-col gap-4 rounded-md border border-border p-4">
                     <div className="flex items-center gap-3">
                       <span className="grid size-12 shrink-0 place-items-center rounded-full bg-butter-100 text-fg-primary">
                         <BenefitIcon name={b.icon} className="size-6" />
                       </span>
-                      <select aria-label={`Drawing for benefit ${n}`} value={b.icon} onChange={(e) => setBenefit(i, { icon: e.target.value as BenefitIconName })} className={cn(cellField, "w-auto min-w-0 max-w-56 flex-1")}>
+                      <select aria-label={`Drawing for benefit ${n}`} value={b.icon} onChange={(e) => setBenefit(at, { icon: e.target.value as BenefitIconName })} className={cn(cellField, "w-auto min-w-0 max-w-56 flex-1")}>
                         {BENEFIT_ICONS.map((name) => <option key={name} value={name}>{BENEFIT_ICON_LABEL[name]}</option>)}
                       </select>
+                      <span className="shrink-0 text-caption text-fg-tertiary tabular-nums">{n} of {benefits.length}</span>
                       <div className="ms-auto flex shrink-0 gap-1">
-                        <Button variant="ghost" size="icon" aria-label={`Move benefit ${n} up`} disabled={i === 0} onClick={() => moveBenefit(i, -1)}><Icon name="chevronUp" /></Button>
-                        <Button variant="ghost" size="icon" aria-label={`Move benefit ${n} down`} disabled={i === benefits.length - 1} onClick={() => moveBenefit(i, 1)}><Icon name="chevronDown" /></Button>
-                        <Button variant="ghost" size="icon" aria-label={`Remove benefit ${n}`} className="text-fg-error hover:bg-error-soft" onClick={() => setBenefits(benefits.filter((_, j) => j !== i))}><Icon name="x" /></Button>
+                        <Button variant="ghost" size="icon" aria-label={`Move benefit ${n} earlier`} disabled={at === 0} onClick={() => moveBenefit(at, -1)}><Icon name="chevronUp" /></Button>
+                        <Button variant="ghost" size="icon" aria-label={`Move benefit ${n} later`} disabled={at === benefits.length - 1} onClick={() => moveBenefit(at, 1)}><Icon name="chevronDown" /></Button>
+                        <Button variant="ghost" size="icon" aria-label={`Remove benefit ${n}`} className="text-fg-error hover:bg-error-soft" onClick={() => setBenefits(benefits.filter((_, j) => j !== at))}><Icon name="x" /></Button>
                       </div>
                     </div>
                     <div className="grid gap-3 sm:grid-cols-2">
@@ -260,14 +296,14 @@ export function ProductForm({ product, costs }: { product: Product | null; costs
                       {line("title", "en")}
                       {line("text", "en")}
                     </div>
-                  </li>
-                );
-              })}
-            </ol>
+                  </div>
+                </div>
+              );
+            })()}
             <div className="flex flex-col gap-3 border-t border-border pt-4">
               <div>
                 <h3 className="text-label-md text-fg-primary">Photos for this section</h3>
-                <p className="text-caption text-fg-secondary">Optional. Best is the product cut out on a clear background (a PNG with no background), so it floats like a jar on a shelf. Without these, the product photos above are used.</p>
+                <p className="text-caption text-fg-secondary">Only these show in the section, never the product photos. The first sits on the first bend and the second on the second (one does both). Best is the product cut out on a clear background (a PNG with no background), so it floats like a jar on a shelf.</p>
               </div>
               <div className="flex flex-wrap gap-3">
                 {benefitPhotos.map((url, i) => (
@@ -282,6 +318,7 @@ export function ProductForm({ product, costs }: { product: Product | null; costs
                   <button type="button" onClick={() => benefitInput.current?.click()} className="flex size-28 flex-col items-center justify-center gap-1 rounded-md border border-dashed border-border-brand bg-brand-subtle text-caption text-fg-brand transition-colors hover:bg-brand-soft focus-visible:outline-2 focus-visible:outline-brand"><Icon name="plus" />Add photo</button>
                 )}
               </div>
+              {benefits.length > 0 && benefitPhotos.length === 0 && !uploadingBenefit && <p className="text-caption text-fg-accent">No photo yet, so the store shows a plain tile in the placeholder colour where it would go.</p>}
               <input ref={benefitInput} type="file" hidden accept="image/*" onChange={(e) => { const file = e.target.files?.[0]; e.target.value = ""; if (file) void addBenefitPhoto(file); }} />
             </div>
           </ContentCard>

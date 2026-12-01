@@ -55,11 +55,11 @@ export const starterBenefits = (categoryId: string): Benefit[] => STARTER[catego
 /** The product's own list once saved, else its category's starter one. */
 export const benefitsOf = (product: Product): Benefit[] => product.benefits ?? starterBenefits(categoryOf(product)?.id ?? "");
 
-/** The section's photos: its own, else the product's; the second bend reuses the first when there's only one. */
-export function benefitPhotosOf(product: Product): string[] {
-  const own = product.benefitPhotos?.length ? product.benefitPhotos : (product.images ?? (product.image ? [product.image] : []));
-  return own.slice(0, 2);
-}
+/**
+ * The section's own photos, uploaded on its card: never the product's, which are shot for the gallery, not this. The
+ * second bend reuses the first when there's only one; with none, each bend shows a plain tile in the product's colour.
+ */
+export const benefitPhotosOf = (product: Product): string[] => (product.benefitPhotos ?? []).slice(0, 2);
 
 /**
  * The list split into the path's bends: up to four on one, more on two (the first takes the odd one). Each item
