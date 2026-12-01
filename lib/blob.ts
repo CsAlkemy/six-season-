@@ -89,6 +89,32 @@ export async function readAllJson<T>(prefix: string, limit: number, cursor?: str
   return { items, cursor: page.hasMore ? page.cursor : undefined };
 }
 
+/**
+ * Every JSON file directly in a folder, not in the folders inside it (customers/ holds each customer's file, and a
+ * folder of order pointers for each). Read a few dozen at a time.
+ */
+export async function readFolderJson<T>(folder: string, max = 5000): Promise<T[]> {
+  const read = async (names: string[], load: (name: string) => Promise<T>) => {
+    const out: T[] = [];
+    for (let i = 0; i < names.length; i += 40) out.push(...(await Promise.all(names.slice(i, i + 40).map((n) => load(n).catch(() => null)))).filter((v): v is Awaited<T> => v !== null));
+    return out;
+  };
+  if (useLocal()) {
+    const dir = localFile(folder);
+    const names = (await readdir(dir).catch(() => [] as string[])).filter((n) => n.endsWith(".json")).slice(0, max);
+    return read(names, async (n) => JSON.parse(await readFile(path.join(dir, n), "utf8")) as T);
+  }
+  if (!hasToken()) return [];
+  const urls = new Map<string, string>();
+  let cursor: string | undefined;
+  do {
+    const page = await list({ prefix: folder, mode: "folded", limit: 1000, cursor });
+    for (const blob of page.blobs) if (blob.pathname.endsWith(".json")) urls.set(blob.pathname, `${blob.url}?v=${blob.uploadedAt.getTime()}`);
+    cursor = page.hasMore ? page.cursor : undefined;
+  } while (cursor && urls.size < max);
+  return read([...urls.values()].slice(0, max), async (url) => (await (await fetch(url)).json()) as T);
+}
+
 /** The pathnames under `prefix` (a folder, or the start of a file name), in key order, without reading the files. */
 export async function listKeys(prefix: string, max = 1000): Promise<string[]> {
   if (useLocal()) {

@@ -63,9 +63,9 @@ const maxFor = (o: ProductOption) => Math.min(99, o.stock ?? 99);
 const PICKER = { search: "Search or pick the district", empty: "No match", dhaka: "Dhaka", others: "Other districts" };
 
 /** Figma-style Create order: customer, items, delivery and payment on the left; the totals and Create order on the right. */
-export function CreateOrder({ options, zones, methods, sms }: { options: ProductOption[]; zones: DeliveryZone[]; methods: PaymentMethod[]; /** SMS is set up, so a confirmation text can go out. */ sms: boolean }) {
+export function CreateOrder({ options, zones, methods, sms, phone = "" }: { options: ProductOption[]; zones: DeliveryZone[]; methods: PaymentMethod[]; /** SMS is set up, so a confirmation text can go out. */ sms: boolean; /** From a customer's page: their number, which fills in the rest. */ phone?: string }) {
   const router = useRouter();
-  const [draft, setDraft] = useState(() => blankDraft(zones, methods));
+  const [draft, setDraft] = useState(() => ({ ...blankDraft(zones, methods), phone }));
   const [attempted, setAttempted] = useState(false);
   const [picking, setPicking] = useState(false);
   const [returning, setReturning] = useState<{ orders: number } | null>(null);
@@ -84,16 +84,18 @@ export function CreateOrder({ options, zones, methods, sms }: { options: Product
     });
   const byKey = useMemo(() => new Map(options.map((o) => [o.key, o])), [options]);
 
-  // A saved draft comes back when the page opens again.
+  // A saved draft comes back when the page opens again; opened for a customer, only if the draft was theirs (or nobody's yet).
   useEffect(() => {
     try {
       const raw = localStorage.getItem(DRAFT_KEY);
       if (!raw) return;
       const saved = JSON.parse(raw) as Draft;
-      setDraft({ ...blankDraft(zones, methods), ...saved, lines: (saved.lines ?? []).filter((l) => byKey.has(l.key)) });
+      const theirs = !phone || !saved.phone || normalizePhone(saved.phone) === normalizePhone(phone);
+      if (!theirs) return toast.info("Started a new order for this customer. The draft you had for someone else is replaced.");
+      setDraft({ ...blankDraft(zones, methods), ...saved, ...(phone && { phone }), lines: (saved.lines ?? []).filter((l) => byKey.has(l.key)) });
       toast.info("Your saved draft is back");
     } catch {}
-  }, [byKey, zones, methods]);
+  }, [byKey, zones, methods, phone]);
 
   const lines = draft.lines.flatMap((l) => (byKey.get(l.key) ? [{ ...l, option: byKey.get(l.key)! }] : []));
   const subtotal = lines.reduce((sum, l) => sum + l.option.price * l.qty, 0);

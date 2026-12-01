@@ -124,7 +124,7 @@ export default async function OrderPage({ params }: PageProps<"/admin/orders/[id
               </div>
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <a href={`tel:${order.customer.phone}`} className="text-body-sm text-fg-secondary hover:text-fg-primary">{order.customer.phone}</a>
-                <Link href={`/admin/customers?phone=${order.customer.phone}`} className="text-label-md text-fg-brand underline-offset-4 hover:underline">Account</Link>
+                <Link href={`/admin/customers/${order.customer.phone}`} className="text-label-md text-fg-brand underline-offset-4 hover:underline">View customer</Link>
               </div>
             </ContentCard>
 
