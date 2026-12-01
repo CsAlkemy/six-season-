@@ -7,8 +7,7 @@ import type { FaqItem, HomeSection, Settings, Text } from "@/lib/types";
 import { Modal, RowMenu, SearchField, Switch, toast } from "./controls";
 import { TextPair } from "./fields";
 import { uploadPhoto } from "./image-upload";
-import { TestimonialsCard } from "./testimonials-card";
-import { Button, Callout, cn, ContentCard, FormField, Icon, StatusPill } from "./ui";
+import { Button, Callout, cn, ContentCard, FormField, Icon, LinkButton, StatusPill } from "./ui";
 
 export type PickerProduct = { id: string; name: { bn: string; en: string }; image: string | null; active: boolean };
 type Home = Settings["home"];
@@ -227,7 +226,14 @@ export function HomeTab({ home, products, onChange }: { home: Home; products: Pi
         )}
       </ContentCard>
 
-      <TestimonialsCard items={home.testimonials} onChange={(testimonials) => onChange((h) => ({ ...h, testimonials }))} />
+      <ContentCard
+        padding="md"
+        title="Customer feedback"
+        subtitle={`${home.testimonials.filter((t) => t.enabled).length} showing in the carousel above the questions.`}
+        action={<LinkButton variant="secondary" href="/admin/feedback">Open Feedback</LinkButton>}
+      >
+        <p className="text-body-sm text-fg-secondary">Customers send feedback from the feedback page; you approve it, order it, and show or hide it on the Feedback page, where changes save as you make them.</p>
+      </ContentCard>
 
       <FaqCard faq={home.faq} onChange={(faq) => onChange((h) => ({ ...h, faq }))} />
 

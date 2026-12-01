@@ -67,6 +67,7 @@ export function SiteFooter({ lang, settings, categories }: { lang: Lang; setting
             <FooterLink href={`/track`}>{d.trackOrder}</FooterLink>
             <FooterLink href={`/delivery`}>{d.deliveryPayment}</FooterLink>
             <FooterLink href={`/returns`}>{d.returnsRefunds}</FooterLink>
+            <FooterLink href={`/feedback`}>{d.shareFeedback}</FooterLink>
           </LinkGroup>
           <LinkGroup title={STORE_NAME[lang]}>
             <FooterLink href={`/about`}>{d.aboutUs}</FooterLink>

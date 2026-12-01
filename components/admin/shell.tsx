@@ -9,7 +9,7 @@ import { Avatar, cn, Icon, type IconName } from "./ui";
 const GROUPS: { group: string; items: { href: string; label: string; icon: IconName }[] }[] = [
   { group: "Main", items: [{ href: "/admin", label: "Dashboard", icon: "dashboard" }, { href: "/admin/orders", label: "Orders", icon: "orders" }, { href: "/admin/customers", label: "Customers", icon: "users" }] },
   { group: "Catalog", items: [{ href: "/admin/products", label: "Products", icon: "products" }] },
-  { group: "Content", items: [{ href: "/admin/blog", label: "Blog", icon: "blog" }] },
+  { group: "Content", items: [{ href: "/admin/feedback", label: "Feedback", icon: "messageQuote" }, { href: "/admin/blog", label: "Blog", icon: "blog" }] },
 ];
 const ALL = [...GROUPS.flatMap((g) => g.items), { href: "/admin/settings", label: "Settings", icon: "settings" as IconName }];
 
@@ -34,10 +34,11 @@ const Badge = () => <span className="rounded-sm bg-brand-soft px-2 py-0.5 text-c
  * Motherhood's back-office frame: a 260px sidebar with grouped links, a top bar with search, and the page
  * scrolling on its own. On phones the sidebar becomes a header with a sheet menu and a bottom tab bar.
  */
-export function AdminShell({ newOrders, logout, children }: { newOrders: number; logout: () => Promise<void>; children: React.ReactNode }) {
+export function AdminShell({ newOrders, newFeedback, logout, children }: { newOrders: number; newFeedback: number; logout: () => Promise<void>; children: React.ReactNode }) {
   const path = usePathname();
   const router = useRouter();
   const active = activeHref(path);
+  const badges: Record<string, number> = { "/admin/orders": newOrders, "/admin/feedback": newFeedback };
   const [menu, setMenu] = useState(false);
   const [query, setQuery] = useState("");
   useEffect(() => setMenu(false), [path]);
@@ -66,7 +67,7 @@ export function AdminShell({ newOrders, logout, children }: { newOrders: number;
             <div key={group}>
               <p className="text-overline text-fg-tertiary uppercase">{group}</p>
               <ul className="flex flex-col gap-0.5 pt-3 pb-2">
-                {items.map((item) => <li key={item.href}><NavItem {...item} active={item.href === active} badge={item.href === "/admin/orders" ? newOrders : undefined} /></li>)}
+                {items.map((item) => <li key={item.href}><NavItem {...item} active={item.href === active} badge={badges[item.href]} /></li>)}
               </ul>
             </div>
           ))}
@@ -102,8 +103,8 @@ export function AdminShell({ newOrders, logout, children }: { newOrders: number;
       </div>
 
       <nav aria-label="Admin" className="fixed inset-x-0 bottom-0 z-20 grid grid-cols-5 border-t border-border bg-surface pb-[env(safe-area-inset-bottom)] lg:hidden">
-        {/* Five fit across a phone; Customers is in the menu. */}
-        {ALL.filter((item) => item.href !== "/admin/customers").map((item) => (
+        {/* Five fit across a phone; Customers and Feedback are in the menu. */}
+        {ALL.filter((item) => item.href !== "/admin/customers" && item.href !== "/admin/feedback").map((item) => (
           <Link key={item.href} href={item.href} aria-current={item.href === active ? "page" : undefined} className={cn("flex flex-col items-center gap-1 py-2.5 text-caption", item.href === active ? "text-fg-brand" : "text-fg-secondary")}>
             <Icon name={item.icon} className="size-5" />{item.label}
           </Link>
@@ -115,7 +116,7 @@ export function AdminShell({ newOrders, logout, children }: { newOrders: number;
           <button type="button" aria-label="Close menu" className="absolute inset-0 bg-neutral-900/40" onClick={() => setMenu(false)} />
           <div className="adm-pop absolute inset-y-0 right-0 flex w-72 max-w-[85%] flex-col gap-1 bg-surface p-4">
             <div className="flex items-center justify-between pb-3"><Badge /><button type="button" aria-label="Close" onClick={() => setMenu(false)} className="grid size-9 place-items-center rounded-full hover:bg-muted"><Icon name="x" className="size-5" /></button></div>
-            {ALL.map((item) => <NavItem key={item.href} {...item} active={item.href === active} onNavigate={() => setMenu(false)} badge={item.href === "/admin/orders" ? newOrders : undefined} />)}
+            {ALL.map((item) => <NavItem key={item.href} {...item} active={item.href === active} onNavigate={() => setMenu(false)} badge={badges[item.href]} />)}
             <Link href="/" target="_blank" className={cn(itemClass, "text-fg-secondary hover:bg-muted")}><Icon name="external" className="size-4.5 text-neutral-400" strokeWidth={2.5} />View store</Link>
             <div className="mt-auto">{logoutForm("")}</div>
           </div>

@@ -6,6 +6,7 @@ import { Toaster } from "@/components/admin/controls";
 import { AdminShell } from "@/components/admin/shell";
 import { isAdmin } from "@/lib/auth";
 import { loadAllOrders } from "@/lib/data";
+import { countFeedback } from "@/lib/feedback";
 import { fontVars } from "@/lib/fonts";
 
 export const metadata: Metadata = { title: { default: "Admin · Matir Taan", template: "%s · Admin · Matir Taan" }, robots: { index: false, follow: false } };
@@ -13,11 +14,12 @@ export const metadata: Metadata = { title: { default: "Admin · Matir Taan", tem
 /** Motherhood's back-office frame; the login page stands alone without it. */
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
   const signedIn = await isAdmin();
-  const fresh = signedIn ? (await loadAllOrders(100).catch(() => [])).filter((o) => o.status === "new").length : 0;
+  const [orders, newFeedback] = signedIn ? await Promise.all([loadAllOrders(100).catch(() => []), countFeedback().catch(() => 0)]) : [[], 0];
+  const fresh = orders.filter((o) => o.status === "new").length;
   return (
     <html lang="en" className={fontVars} data-admin data-scroll-behavior="smooth">
       <body className="min-h-dvh bg-page">
-        {signedIn ? <AdminShell newOrders={fresh} logout={logout}>{children}</AdminShell> : children}
+        {signedIn ? <AdminShell newOrders={fresh} newFeedback={newFeedback} logout={logout}>{children}</AdminShell> : children}
         <Toaster />
       </body>
     </html>

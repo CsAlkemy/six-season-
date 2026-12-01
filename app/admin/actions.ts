@@ -1,11 +1,13 @@
 "use server";
 
+import { randomBytes } from "node:crypto";
+
 import { revalidatePath, unstable_cache } from "next/cache";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 
 import { requireAdmin } from "@/lib/auth";
-import { deleteImages, putFile } from "@/lib/blob";
+import { copyUpload, deleteImages, putFile } from "@/lib/blob";
 import { htmlText, type Post, type PostText, today } from "@/lib/blog";
 import { CATEGORIES } from "@/lib/categories";
 import { book as bookWithCourier, cancel as cancelWithCourier, canCancelByApi, carrybee, type CourierAccounts, couriersView, DEFAULT_WEIGHT_KG, detectPlace, listPlaces, loadAccounts, needsPlace, newSecret, placeRequired, openAccounts, pathao, saveAccounts, steadfast } from "@/lib/couriers";
@@ -23,7 +25,7 @@ import { botOf, CHAT_ID, chatInfo, loadTelegramConfig, recentChats, saveTelegram
 import { readVault } from "@/lib/vault";
 import { MAX_TARGET_MARGIN, type ProductCosts } from "@/lib/costing";
 import { saveProductCosts } from "@/lib/product-costs";
-import { canCancel, NEXT_STEP, withStatus } from "@/lib/orders";
+import { canCancel, NEXT_STEP, normalizeOrderNo, withStatus } from "@/lib/orders";
 import { createOrder } from "@/lib/place-order";
 import { paymentIsCash } from "@/lib/payments";
 import { indexShipment, recordNews, syncShipment } from "@/lib/shipping";
@@ -33,8 +35,9 @@ import { createSession, passwordMatches, SESSION_COOKIE, SESSION_DAYS } from "@/
 import { absolute, waNumber } from "@/lib/site";
 import { moveStock, summarize, withStock } from "@/lib/stock";
 import { taka } from "@/lib/i18n";
-import { MAX_TESTIMONIAL_TEXT, MAX_TESTIMONIALS } from "@/lib/testimonials";
-import { COURIERS, type CourierId, LANGS, MAX_PHOTOS, SEASONS, SOCIALS, type FaqItem, type HomeReview, type Shipment, type HomeSection, type Lang, type Order, type PaymentKind, type PaymentMethod, type Product, type Settings, type Text, type Testimonial, type Tone, type Variant } from "@/lib/types";
+import { feedbackMedia, isFeedbackId, loadFeedback, removeFeedback } from "@/lib/feedback";
+import { MAX_FEEDBACK_LINE, MAX_TESTIMONIAL_TEXT, MAX_TESTIMONIALS } from "@/lib/testimonials";
+import { COURIERS, type CourierId, LANGS, MAX_PHOTOS, SEASONS, SOCIALS, type FaqItem, type HomeReview, type Shipment, type HomeSection, type Lang, type Order, type PaymentKind, type PaymentMethod, type Product, type Settings, type Text, type Testimonial, type Tone, type Variant, type FeedbackSubmission } from "@/lib/types";
 
 export type Saved = { ok: true; id?: string } | { ok: false; error: string };
 
@@ -517,28 +520,6 @@ export async function saveStoreSettings(raw: Settings): Promise<Saved> {
   });
   if (faq.some((f) => !f.question.bn || !f.question.en || !f.answer.bn || !f.answer.en)) return { ok: false, error: "Give every question and its answer in both languages." };
 
-  // Customer feedback: their words or their video, and who they are. Written feedback keeps no video, and the reverse.
-  const testimonials: Testimonial[] = (Array.isArray(raw.home?.testimonials) ? raw.home.testimonials : []).slice(0, MAX_TESTIMONIALS).map((item, i) => {
-    const kind = item?.kind === "video" ? "video" : "text";
-    return {
-      id: slugify(String(item?.id ?? "")) || `feedback-${i + 1}`,
-      enabled: Boolean(item?.enabled),
-      kind,
-      name: String(item?.name ?? "").trim().slice(0, 60),
-      role: String(item?.role ?? "").trim().slice(0, 60),
-      avatar: isImage(item?.avatar) ? item.avatar : null,
-      text: kind === "text" ? String(item?.text ?? "").trim().slice(0, MAX_TESTIMONIAL_TEXT) : "",
-      video: kind === "video" && isImage(item?.video) ? item.video : null,
-      poster: kind === "video" && isImage(item?.poster) ? item.poster : null,
-    };
-  });
-  testimonials.forEach((t, i) => {
-    if (testimonials.findIndex((other) => other.id === t.id) < i) t.id = `${t.id}-${i + 1}`;
-  });
-  if (testimonials.some((t) => !t.name || !t.role)) return { ok: false, error: "Give every customer feedback a name and a profession." };
-  if (testimonials.some((t) => t.kind === "text" && !t.text)) return { ok: false, error: "Add the customer's words to every written feedback, or delete it." };
-  if (testimonials.some((t) => t.kind === "video" && !t.video)) return { ok: false, error: "Upload the video for every video feedback, or delete it." };
-
   const store = raw.store ?? DEFAULT_SETTINGS.store;
   const previous = await loadSettings();
   const settings: Settings = {
@@ -566,7 +547,8 @@ export async function saveStoreSettings(raw: Settings): Promise<Saved> {
       },
       sections,
       review,
-      testimonials,
+      // Customer feedback has its own page (Admin › Feedback) that saves it, so this form never overwrites it.
+      testimonials: previous.home.testimonials,
       faq,
     },
   };
@@ -592,6 +574,184 @@ export async function discardUploads(urls: string[]): Promise<void> {
   const used = new Set(homeUploads((await loadSettings()).home));
   const drop = (Array.isArray(urls) ? urls : []).slice(0, 10).filter((url) => isImage(url) && inHomeFolder(url) && !used.has(url));
   if (drop.length) await dropUploads(drop);
+}
+
+/* Customer feedback (Admin › Feedback) */
+
+/** A real moment, or none. */
+const isoOrUndefined = (raw: unknown) => (typeof raw === "string" && !Number.isNaN(Date.parse(raw)) ? new Date(raw).toISOString() : undefined);
+
+/** One feedback card as the page sent it, checked: their words or their video, and who they are. */
+function cleanTestimonial(item: Partial<Testimonial> | null | undefined, i: number): Testimonial {
+  const kind = item?.kind === "video" ? "video" : "text";
+  const receivedAt = isoOrUndefined(item?.receivedAt);
+  return {
+    id: slugify(String(item?.id ?? "")) || `feedback-${i + 1}`,
+    enabled: Boolean(item?.enabled),
+    kind,
+    name: String(item?.name ?? "").trim().slice(0, MAX_FEEDBACK_LINE),
+    role: String(item?.role ?? "").trim().slice(0, MAX_FEEDBACK_LINE),
+    avatar: isImage(item?.avatar) ? item.avatar : null,
+    // Written feedback keeps no video, and the reverse.
+    text: kind === "text" ? String(item?.text ?? "").trim().slice(0, MAX_TESTIMONIAL_TEXT) : "",
+    video: kind === "video" && isImage(item?.video) ? item.video : null,
+    poster: kind === "video" && isImage(item?.poster) ? item.poster : null,
+    orderNo: normalizeOrderNo(String(item?.orderNo ?? "")) ?? "",
+    ...(receivedAt && { receivedAt }),
+  };
+}
+
+/** What's wrong with a card, or null when it can show. */
+function testimonialProblem(t: Testimonial): string | null {
+  if (!t.name || !t.role) return "Give every customer feedback a name and a profession.";
+  if (t.kind === "text" && !t.text) return "Add the customer's words to every written feedback, or delete it.";
+  if (t.kind === "video" && !t.video) return "Upload the video for every video feedback, or delete it.";
+  return null;
+}
+
+const newTestimonialId = () => `feedback-${randomBytes(4).toString("hex")}`;
+const idsOf = (raw: unknown) => new Set((Array.isArray(raw) ? raw : []).slice(0, 500).map(String));
+
+/**
+ * Changes the saved carousel and stores it, then deletes the photos and videos it no longer uses. The change gets the
+ * list as it is now, never the page's copy, so two tabs can't undo each other; it returns the new list, or why not.
+ */
+async function changeTestimonials(change: (list: Testimonial[]) => Testimonial[] | string): Promise<Saved> {
+  try {
+    const previous = await loadSettings();
+    const next = change(previous.home.testimonials.map((t) => ({ ...t })));
+    if (typeof next === "string") return { ok: false, error: next };
+    const settings: Settings = { ...previous, home: { ...previous.home, testimonials: next } };
+    await saveSettings(settings);
+    const kept = new Set(homeUploads(settings.home));
+    const dropped = homeUploads(previous.home).filter((src) => !kept.has(src));
+    if (dropped.length) await dropUploads(dropped);
+    refreshStorefront();
+    return { ok: true };
+  } catch (error) {
+    return failed(error);
+  }
+}
+
+const full = () => `The home page keeps up to ${MAX_TESTIMONIALS} feedback cards. Delete some first.`;
+
+/** A card the admin added or edited. A new one (no id the list knows) goes first, showing. */
+export async function saveTestimonial(raw: Testimonial): Promise<Saved> {
+  await requireAdmin();
+  const draft = cleanTestimonial(raw, 0);
+  const problem = testimonialProblem(draft);
+  if (problem) return { ok: false, error: problem };
+  return changeTestimonials((list) => {
+    const at = raw?.id ? list.findIndex((t) => t.id === raw.id) : -1;
+    if (at >= 0) {
+      const old = list[at]!;
+      list[at] = { ...draft, id: old.id, enabled: old.enabled, ...(old.receivedAt && { receivedAt: old.receivedAt }) };
+      return list;
+    }
+    if (list.length >= MAX_TESTIMONIALS) return full();
+    return [{ ...draft, id: newTestimonialId(), enabled: true, receivedAt: new Date().toISOString() }, ...list];
+  });
+}
+
+/** Shows or hides cards without deleting them. */
+export async function setTestimonialsShown(ids: string[], shown: boolean): Promise<Saved> {
+  await requireAdmin();
+  const picked = idsOf(ids);
+  return changeTestimonials((list) => list.map((t) => (picked.has(t.id) ? { ...t, enabled: Boolean(shown) } : t)));
+}
+
+/** Deletes cards, with their photos and videos. */
+export async function deleteTestimonials(ids: string[]): Promise<Saved> {
+  await requireAdmin();
+  const picked = idsOf(ids);
+  return changeTestimonials((list) => list.filter((t) => !picked.has(t.id)));
+}
+
+/** Puts a card at a place in the carousel, counted from 0. */
+export async function moveTestimonial(id: string, to: number): Promise<Saved> {
+  await requireAdmin();
+  return changeTestimonials((list) => {
+    const from = list.findIndex((t) => t.id === String(id));
+    if (from < 0) return "That card is gone. Reload the page.";
+    const [card] = list.splice(from, 1);
+    list.splice(Math.max(0, Math.min(list.length, Math.round(Number(to) || 0))), 0, card!);
+    return list;
+  });
+}
+
+/**
+ * Customers' feedback from the public page onto the home page, first in the carousel and showing: as they sent it, or
+ * (one at a time) as the admin edited it. Their photos and videos are copied into home/, where the store serves and
+ * resizes them, then the feedback and its originals are deleted.
+ */
+async function approve(entries: { id: string; edited?: Testimonial }[]): Promise<Saved> {
+  const found = await Promise.all(entries.map(async (e) => ({ ...e, feedback: isFeedbackId(e.id) ? await loadFeedback(e.id).catch(() => null) : null })));
+  const waiting = found.filter((e): e is typeof e & { feedback: FeedbackSubmission } => Boolean(e.feedback));
+  if (!waiting.length) return { ok: false, error: "That feedback is gone. Reload the page." };
+
+  const drafts: { feedback: FeedbackSubmission; card: Testimonial }[] = [];
+  for (const { feedback, edited } of waiting) {
+    const theirs = new Set(feedbackMedia(feedback));
+    // The customer's own uploads, or ones the admin made in the edit dialog; nothing else.
+    const own = (url: unknown): string | null => (typeof url === "string" && (theirs.has(url) || (isImage(url) && inHomeFolder(url))) ? url : null);
+    const base = edited ?? { ...feedback, enabled: true };
+    const card = cleanTestimonial({ ...base, id: newTestimonialId(), enabled: true, avatar: own(base.avatar), video: own(base.video), poster: own(base.poster), orderNo: edited ? edited.orderNo : feedback.orderNo, receivedAt: feedback.createdAt }, 0);
+    const problem = testimonialProblem(card);
+    if (problem) return { ok: false, error: `${feedback.name}: ${problem}` };
+    drafts.push({ feedback, card });
+  }
+  const room = MAX_TESTIMONIALS - (await loadSettings()).home.testimonials.length;
+  if (drafts.length > room) return { ok: false, error: room > 0 ? `Only ${room} more fit on the home page (up to ${MAX_TESTIMONIALS}). Delete some first.` : full() };
+
+  const copies: string[] = [];
+  try {
+    for (const draft of drafts) {
+      const theirs = new Set(feedbackMedia(draft.feedback));
+      const moved = async (url: string | null) => {
+        if (!url || !theirs.has(url)) return url;
+        const copy = await copyUpload(url, "home");
+        copies.push(copy);
+        return copy;
+      };
+      draft.card = { ...draft.card, avatar: await moved(draft.card.avatar), video: await moved(draft.card.video), poster: await moved(draft.card.poster) };
+    }
+  } catch (error) {
+    if (copies.length) await dropUploads(copies);
+    return failed(error);
+  }
+  // Newest first, ahead of the cards already there.
+  const cards = drafts.sort((a, b) => b.feedback.createdAt.localeCompare(a.feedback.createdAt)).map((d) => d.card);
+  const saved = await changeTestimonials((list) => (list.length + cards.length > MAX_TESTIMONIALS ? full() : [...cards, ...list]));
+  if (!saved.ok) {
+    if (copies.length) await dropUploads(copies);
+    return saved;
+  }
+  await Promise.all(drafts.map((d) => removeFeedback(d.feedback).catch((error) => console.error("approveFeedback: remove", error))));
+  return { ok: true };
+}
+
+/** Approves feedback as the customers sent it. */
+export async function approveFeedback(ids: string[]): Promise<Saved> {
+  await requireAdmin();
+  return approve([...idsOf(ids)].map((id) => ({ id })));
+}
+
+/** Approves one feedback as the admin edited it. */
+export async function approveEditedFeedback(id: string, edited: Testimonial): Promise<Saved> {
+  await requireAdmin();
+  return approve([{ id: String(id), edited }]);
+}
+
+/** Deletes customers' feedback and their photos and videos, unseen by the store. */
+export async function rejectFeedback(ids: string[]): Promise<Saved> {
+  await requireAdmin();
+  try {
+    const found = await Promise.all([...idsOf(ids)].filter(isFeedbackId).map((id) => loadFeedback(id).catch(() => null)));
+    await Promise.all(found.map((feedback) => feedback && removeFeedback(feedback)));
+  } catch (error) {
+    return failed(error);
+  }
+  return { ok: true };
 }
 
 /* Notifications */

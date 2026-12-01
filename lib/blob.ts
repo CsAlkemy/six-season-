@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
-import { mkdir, readdir, readFile, unlink, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, readdir, readFile, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 
-import { del, get, list, put } from "@vercel/blob";
+import { copy, del, get, list, put } from "@vercel/blob";
 
 const hasToken = () => Boolean(process.env.BLOB_READ_WRITE_TOKEN);
 
@@ -53,6 +53,16 @@ export async function writeJson(pathname: string, data: unknown): Promise<void> 
     contentType: "application/json",
     cacheControlMaxAge: 60,
   });
+}
+
+/** Deletes one JSON file; nothing happens when it's already gone. */
+export async function deleteJson(pathname: string): Promise<void> {
+  if (useLocal()) {
+    await unlink(localFile(pathname)).catch(() => {});
+    return;
+  }
+  if (!hasToken()) throw new Error("Connect a Vercel Blob store (BLOB_READ_WRITE_TOKEN) to save changes.");
+  await del(pathname);
 }
 
 /**
@@ -109,6 +119,26 @@ export async function putFile(folder: string, file: File): Promise<string> {
   }
   if (!hasToken()) throw new Error("Connect a Vercel Blob store (BLOB_READ_WRITE_TOKEN) to upload photos.");
   return (await put(`${folder}/photo.${ext}`, file, { access: "public", addRandomSuffix: true, contentType: file.type })).url;
+}
+
+/** Types by file ending, for a copy: Blob doesn't carry the original's over. */
+const TYPE_OF: Record<string, string> = { webp: "image/webp", jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", avif: "image/avif", mp4: "video/mp4", webm: "video/webm", mov: "video/quicktime" };
+
+/**
+ * A copy of an upload in another folder, under the same random name, and its URL: a customer's photo or video moves
+ * from feedback-media/ to home/ once the admin approves it. The original stays until the caller deletes it.
+ */
+export async function copyUpload(url: string, folder: string): Promise<string> {
+  if (url.startsWith("/local-uploads/")) {
+    const name = path.basename(url);
+    const next = `${folder}-${randomUUID().slice(0, 8)}${path.extname(name)}`;
+    await copyFile(path.join(UPLOADS_DIR, name), path.join(UPLOADS_DIR, next));
+    return `/local-uploads/${next}`;
+  }
+  if (!hasToken()) throw new Error("Connect a Vercel Blob store (BLOB_READ_WRITE_TOKEN) to save changes.");
+  const name = path.posix.basename(new URL(url).pathname);
+  const contentType = TYPE_OF[path.extname(name).slice(1).toLowerCase()];
+  return (await copy(url, `${folder}/${name}`, { access: "public", addRandomSuffix: false, ...(contentType && { contentType }) })).url;
 }
 
 /** Removes photos and videos nothing uses any more. The bundled stand-ins under /images aren't uploads and stay. */

@@ -9,7 +9,7 @@ import { paymentIsCash, paymentName } from "./payments";
 import { absolute } from "./site";
 import type { StockAlert } from "./stock";
 import { loadTelegramConfig, sendTelegram, type TelegramMessage } from "./telegram";
-import type { Order, Review, ShipmentStage } from "./types";
+import type { FeedbackSubmission, Order, Review, ShipmentStage } from "./types";
 
 /**
  * Alerts for the team, by email and on Telegram: each is built and sent after the response has gone out, so neither a
@@ -211,6 +211,49 @@ export function notifyReview(review: Review, productName: string) {
               "",
               esc(clip(review.text, 2000)),
             ]),
+          }
+        : null,
+  });
+}
+
+/** Feedback from the public page, waiting in Admin › Feedback. Sent with the review alerts' switch. */
+export function notifyFeedback(feedback: FeedbackSubmission) {
+  const video = feedback.kind === "video";
+  const subject = `New ${video ? "video " : ""}feedback from ${feedback.name}`;
+  const page = absolute("/admin/feedback");
+  const words = video ? "A video. Watch it in the admin." : feedback.text;
+  later("feedback", {
+    email: (events) =>
+      events.reviews
+        ? {
+            subject,
+            html: layout({
+              title: "New feedback waiting for approval",
+              body: rows([
+                ["From", `${feedback.name} · ${feedback.role}`],
+                ["Order", feedback.orderNo ? `#${feedback.orderNo}` : "None given"],
+                ["Feedback", words],
+              ]),
+              button: { label: "Review it", href: page },
+            }),
+            text: `New feedback waiting for approval\nFrom ${feedback.name} (${feedback.role})${feedback.orderNo ? `, order #${feedback.orderNo}` : ""}\n\n${words}\n\nReview it: ${page}`,
+            idempotencyKey: `feedback-${feedback.id}`,
+          }
+        : null,
+    telegram: (events) =>
+      events.reviews
+        ? {
+            subject,
+            html: lines([
+              `💬 ${b(subject)}`,
+              "Waiting for your approval.",
+              "",
+              line("From", `${esc(clip(feedback.name, 120))} · ${esc(clip(feedback.role, 120))}`),
+              feedback.orderNo && line("Order", esc(`#${feedback.orderNo}`)),
+              "",
+              video ? "🎬 A video. Watch it in the admin." : esc(clip(feedback.text, 2000)),
+            ]),
+            button: { label: "Review it", url: page },
           }
         : null,
   });

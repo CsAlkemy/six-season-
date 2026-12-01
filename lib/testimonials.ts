@@ -1,9 +1,15 @@
 import type { Testimonial } from "./types";
 
-/** saveStoreSettings keeps no more than this many. */
-export const MAX_TESTIMONIALS = 12;
+/** The carousel keeps no more than this many, shown and hidden together (saveTestimonials). */
+export const MAX_TESTIMONIALS = 30;
 /** Kept short, so the words can be set big on the card (components/home/testimonials.tsx sizes them to fit). */
 export const MAX_TESTIMONIAL_TEXT = 280;
+/** Written feedback from the public page needs at least this much. */
+export const MIN_FEEDBACK_TEXT = 10;
+/** A name or a profession. */
+export const MAX_FEEDBACK_LINE = 60;
+/** A customer's photo or a video's cover, already shrunk to WebP in their browser. */
+export const MAX_FEEDBACK_PHOTO_BYTES = 2 * 1024 * 1024;
 
 /** What a phone records or a laptop exports; every browser plays MP4 (H.264). */
 export const VIDEO_TYPES = ["video/mp4", "video/webm", "video/quicktime"];

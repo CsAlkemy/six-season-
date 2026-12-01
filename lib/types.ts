@@ -201,6 +201,29 @@ export interface Testimonial {
   video: string | null;
   /** A frame from the video, taken in the browser as it uploaded; null lets the video show its own first frame. */
   poster: string | null;
+  /** The order it's about ("MT-261029-2565"), or "" for none; for the admin's table only. */
+  orderNo?: string;
+  /** When the customer sent it, or the admin added it; missing on cards from before this was kept. */
+  receivedAt?: string;
+}
+
+/**
+ * Feedback a customer sent from the public page (/feedback), waiting for the admin. Its photo and video sit in
+ * feedback-media/ until it's approved: then they're copied into home/ and it joins the carousel as a Testimonial.
+ */
+export interface FeedbackSubmission {
+  /** Counts down from 1e13 with the time it came, so the folder lists newest first. */
+  id: string;
+  kind: "text" | "video";
+  name: string;
+  role: string;
+  avatar: string | null;
+  text: string;
+  video: string | null;
+  poster: string | null;
+  /** The order number they gave, as the store writes it ("MT-261029-2565"), or "" for none. */
+  orderNo: string;
+  createdAt: string;
 }
 
 export interface FaqItem {

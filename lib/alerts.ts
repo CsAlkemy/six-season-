@@ -16,7 +16,7 @@ export const withDefaults = (events: Partial<AlertEvents> | undefined): AlertEve
 export const ALERT_LABELS: { id: AlertEvent; label: string; description: string }[] = [
   { id: "orders", label: "New orders", description: "From the store, and the ones the team creates. Wallet and bank orders come with their transaction ID to check." },
   { id: "stock", label: "Stock running low", description: "When an order takes a size to its low-stock level, or sells it out." },
-  { id: "reviews", label: "New reviews", description: "A buyer's review, waiting for your approval." },
+  { id: "reviews", label: "New reviews and feedback", description: "A buyer's product review, or feedback from the feedback page, waiting for your approval." },
   { id: "couriers", label: "Courier news", description: "A parcel delivered, coming back, cancelled or stuck, from Steadfast, Pathao or CarryBee." },
 ];
 
