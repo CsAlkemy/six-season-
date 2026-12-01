@@ -4,7 +4,7 @@ import { useEffect, useRef } from "react";
 
 import { trackViewItem } from "@/lib/analytics";
 import type { Lang, Product } from "@/lib/types";
-import { askedVariant, defaultVariant, itemId } from "@/lib/variants";
+import { askedVariant, defaultVariant, itemId, variantName } from "@/lib/variants";
 
 /**
  * Shows nothing: tells analytics this product page was opened, once, with the size it opened on (an ad's `?size=`
@@ -17,7 +17,7 @@ export function TrackProductView({ product, lang }: { product: Product; lang: La
     const id = itemId(product, v);
     if (sent.current === id) return;
     sent.current = id;
-    trackViewItem({ id, name: product.name[lang], variant: v.label[lang], price: v.price, qty: 1 });
+    trackViewItem({ id, name: product.name[lang], variant: variantName(v, lang), price: v.price, qty: 1 });
   }, [product, lang]);
   return null;
 }

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
+import { Benefits } from "@/components/benefits";
 import { BuyBox } from "@/components/buy-box";
 import { CashIcon, LeafIcon, TruckIcon } from "@/components/icons";
 import { PostCard } from "@/components/post-card";
@@ -151,9 +152,11 @@ export default async function ProductPage({ params }: PageProps<"/p/[slug]">) {
         </div>
       </div>
 
+      <Benefits product={product} lang={lang} />
+
       {/* Cleaned when the product was saved (lib/post-html.ts), and with no photos: those go in the gallery. */}
       {product.details?.[lang] && (
-        <section aria-label={d.aboutProduct} className="mx-auto w-full max-w-180">
+        <section aria-label={d.aboutProduct}>
           <div className="post-body" dangerouslySetInnerHTML={{ __html: withoutLang(product.details[lang]) }} />
         </section>
       )}

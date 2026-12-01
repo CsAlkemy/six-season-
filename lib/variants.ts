@@ -1,4 +1,4 @@
-import type { Product, Variant } from "./types";
+import type { Lang, Product, Text, Variant } from "./types";
 
 /** The product's sizes; an older product without any is one size made from its own fields. */
 export function variantsOf(product: Product): Variant[] {
@@ -15,11 +15,44 @@ export function findVariant(product: Product, variantId?: string): Variant | und
   return variantId ? variants.find((v) => v.id === variantId) : variants[0];
 }
 
-/** The size a shopper starts on: the cheapest one in stock, else the first. */
-export function defaultVariant(product: Product): Variant {
-  const variants = variantsOf(product);
+/** The cheapest size in stock among these, else the cheapest. */
+export function cheapest(variants: Variant[]): Variant {
   const inStock = variants.filter((v) => v.inStock);
   return (inStock.length ? inStock : variants).reduce((min, v) => (v.price < min.price ? v : min));
+}
+
+/** The size a shopper starts on: the cheapest one in stock, else the first. */
+export const defaultVariant = (product: Product): Variant => cheapest(variantsOf(product));
+
+/** Sizes of one type share its words exactly (the admin writes them once per type); "" is no type. */
+export const typeKey = (variant: Pick<Variant, "type">) => (variant.type && (variant.type.bn || variant.type.en) ? `${variant.type.bn}|${variant.type.en}` : "");
+
+/**
+ * A size's whole name wherever it stands alone (cart, order, invoice, feed): "পাটালি গুড় · ১ কেজি" with a type,
+ * just "১ কেজি" without.
+ */
+export const variantText = (variant: Pick<Variant, "type" | "label">): Text =>
+  typeKey(variant) ? { bn: `${variant.type!.bn} · ${variant.label.bn}`, en: `${variant.type!.en} · ${variant.label.en}` } : variant.label;
+export const variantName = (variant: Pick<Variant, "type" | "label">, lang: Lang) => variantText(variant)[lang];
+
+/** One type and its sizes, in the order the admin listed them. */
+export interface VariantGroup {
+  key: string;
+  /** Null for a product without types: then there's just the one group. */
+  type: Text | null;
+  variants: Variant[];
+}
+
+/** The product's types, each with its sizes; a product without types is one group. */
+export function groupsOf(product: Product): VariantGroup[] {
+  const groups = new Map<string, VariantGroup>();
+  for (const v of variantsOf(product)) {
+    const key = typeKey(v);
+    const group = groups.get(key) ?? { key, type: key ? v.type! : null, variants: [] };
+    group.variants.push(v);
+    groups.set(key, group);
+  }
+  return [...groups.values()];
 }
 
 /**

@@ -22,6 +22,11 @@ export type Season = (typeof SEASONS)[number];
 /** One size of a product, e.g. 500 g at ৳950, with its own price and stock. */
 export interface Variant {
   id: string;
+  /**
+   * The kind it is, when a product comes in more than one: "পাটালি গুড়" / "Patali". Sizes of one type share the same
+   * words and sit together, so 1 kg Patali and 1 kg Jhola are two sizes. Missing when the product has no types.
+   */
+  type?: Text;
   /** "৫০০ গ্রাম" / "500 g". */
   label: Text;
   price: number;
@@ -32,6 +37,10 @@ export interface Variant {
   /** Units on hand; orders take from it and cancelling puts it back. Missing on older saves (in/out only). */
   stock?: number;
 }
+
+/** A product's types (ঝোলা, পাটালি, চকলেট গুড়), and its sizes across all of them. */
+export const MAX_TYPES = 6;
+export const MAX_SIZES = 24;
 
 export interface Product {
   id: string;
@@ -63,6 +72,13 @@ export interface Product {
   details?: Text;
   /** The product's title and description in Google and shared links; empty uses its name and the start of its description. */
   seo?: { title: Text; description: Text };
+  /**
+   * What it's good for, in order, on the product page's winding path (components/benefits.tsx). Missing on older
+   * saves, where its category's starter list stands in (lib/benefits.ts); empty shows no section.
+   */
+  benefits?: Benefit[];
+  /** Up to 2 photos for that section, best cut out on a clear background; empty uses the product's own photos. */
+  benefitPhotos?: string[];
   /** With sizes, true while any size is in stock. */
   inStock: boolean;
   /** Hidden from the storefront when false. */
@@ -72,6 +88,25 @@ export interface Product {
 }
 
 export const MAX_PHOTOS = 6;
+
+/** The drawings a benefit can carry (components/benefit-icon.tsx). */
+export const BENEFIT_ICONS = [
+  "brain", "heart", "bone", "eye", "muscle", "gut", "energy", "vitamin", "shield", "clock",
+  "flame", "drop", "taste", "leaf", "sprout", "sun", "sparkle", "jar", "egg",
+] as const;
+export type BenefitIcon = (typeof BENEFIT_ICONS)[number];
+
+/** One benefit: a drawing in a round badge, a bold first line ("Complete protein") and a lighter second ("helps build muscle"). */
+export interface Benefit {
+  icon: BenefitIcon;
+  title: Text;
+  /** May be empty. */
+  text: Text;
+}
+
+/** Four sit on each bend of the path, so eight make the two bends the design has. */
+export const MAX_BENEFITS = 8;
+export const MAX_BENEFIT_PHOTOS = 2;
 
 export interface DeliveryZone {
   id: string;

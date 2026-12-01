@@ -7,7 +7,7 @@ import { isCash, kindOf, paymentIsCash, paymentName } from "./payments";
 import { deliveryFee, methodAvailable } from "./pricing";
 import { moveStock, stockAlerts } from "./stock";
 import type { Lang, Order, OrderItem } from "./types";
-import { findVariant } from "./variants";
+import { findVariant, variantName } from "./variants";
 
 export interface NewOrder {
   lang: Lang;
@@ -57,7 +57,7 @@ export async function createOrder(input: NewOrder): Promise<PlaceResult> {
     const variant = product && findVariant(product, typeof line.variant === "string" ? line.variant : undefined);
     const qty = Math.floor(Number(line.qty));
     if (!product || !variant?.inStock || !(qty >= 1 && qty <= maxQty) || (variant.stock !== undefined && qty > variant.stock)) return [];
-    return [{ productId: product.id, variantId: variant.id, name: product.name[lang], unit: variant.label[lang], price: variant.price, qty }];
+    return [{ productId: product.id, variantId: variant.id, name: product.name[lang], unit: variantName(variant, lang), price: variant.price, qty }];
   });
   if (items.length === 0 || items.length < (input.lines?.length ?? 0)) return { ok: false, error: "generic", detail: "cart" };
 
@@ -183,7 +183,7 @@ export async function editOrder(order: Order, input: OrderChanges): Promise<Plac
     }
     // A size switched off can keep what the order already holds, not take more.
     if (!variant.inStock && qty > (old?.qty ?? 0)) return CART_ERROR;
-    items.push({ productId: product.id, variantId: variant.id, name: product.name[lang], unit: variant.label[lang], price: old ? old.price : variant.price, qty });
+    items.push({ productId: product.id, variantId: variant.id, name: product.name[lang], unit: variantName(variant, lang), price: old ? old.price : variant.price, qty });
   }
   if (items.length === 0 || items.length < lines.length) return CART_ERROR;
 

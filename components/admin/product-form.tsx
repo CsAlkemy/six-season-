@@ -3,27 +3,29 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
 
-import { deleteProduct, saveProduct, type ProductDraft } from "@/app/admin/actions";
+import { deleteProduct, saveProduct, type ProductDraft, type SizeDraft, type TypeDraft } from "@/app/admin/actions";
+import { BENEFIT_ICON_LABEL, BenefitIcon } from "@/components/benefit-icon";
+import { benefitsOf, starterBenefits } from "@/lib/benefits";
 import { CATEGORIES, categoryOf } from "@/lib/categories";
-import { DEFAULT_TARGET_MARGIN, marketingPerUnit, MAX_TARGET_MARGIN, priceSize, type ProductCosts } from "@/lib/costing";
+import { DEFAULT_MARKUP, MAX_MARKUP, priceSize, profitTone, type ProductCosts } from "@/lib/costing";
 import { SEASON_NAME } from "@/lib/season";
 import { DEFAULT_LOW_STOCK } from "@/lib/stock";
-import { LANGS, type Lang, MAX_PHOTOS, SEASONS, type Product, type Text } from "@/lib/types";
-import { variantsOf } from "@/lib/variants";
+import { type Benefit, BENEFIT_ICONS, type BenefitIcon as BenefitIconName, LANGS, type Lang, MAX_BENEFIT_PHOTOS, MAX_BENEFITS, MAX_PHOTOS, MAX_SIZES, MAX_TYPES, SEASONS, type Product, type Text } from "@/lib/types";
+import { groupsOf } from "@/lib/variants";
 
 import { Modal, SwitchRow, toast } from "./controls";
 import { uploadPhoto } from "./image-upload";
 import { RichTextEditor } from "./rich-text-editor";
 import { Button, Callout, cn, ContentCard, FormField, Icon, PageBody, PageHeader, Spinner, StatusPill, Table, Td, Th } from "./ui";
 
-type Size = ProductDraft["variants"][number];
-const blank = (): Size => ({ id: "", label: { bn: "", en: "" }, price: 0, compareAt: null, stock: 0, buy: 0, pack: 0 });
+type Size = SizeDraft;
+const blank = (): Size => ({ id: "", label: { bn: "", en: "" }, price: 0, compareAt: null, stock: 0, buy: 0, pack: 0, marketing: 0 });
 const blankText = (): Text => ({ bn: "", en: "" });
 const LANG_NAME: Record<Lang, string> = { bn: "বাংলা", en: "English" };
 
 function draftOf(product: Product | null, stored: ProductCosts | null): ProductDraft {
-  const costs = { marketing: stored?.marketing ?? 0, monthlyUnits: stored?.monthlyUnits ?? 0, targetMargin: stored?.targetMargin ?? DEFAULT_TARGET_MARGIN };
-  if (!product) return { id: "", slug: "", name: blankText(), tagline: blankText(), description: blankText(), images: [], tone: "soil", seasons: [], category: "", details: blankText(), seo: { title: blankText(), description: blankText() }, active: false, lowStockAt: DEFAULT_LOW_STOCK, variants: [blank()], costs };
+  const costs = { markup: stored?.markup ?? DEFAULT_MARKUP };
+  if (!product) return { id: "", slug: "", name: blankText(), tagline: blankText(), description: blankText(), images: [], tone: "soil", seasons: [], category: "", details: blankText(), benefits: [], benefitPhotos: [], seo: { title: blankText(), description: blankText() }, active: false, lowStockAt: DEFAULT_LOW_STOCK, types: [{ name: blankText(), sizes: [blank()] }], costs };
   return {
     id: product.id,
     slug: product.slug,
@@ -36,11 +38,20 @@ function draftOf(product: Product | null, stored: ProductCosts | null): ProductD
     // The starter products are in their category before anyone saves them; saving writes it down.
     category: product.category ?? categoryOf(product)?.id ?? "",
     details: product.details ?? blankText(),
+    // Until saved, the category's starter list, as the store shows it; saving writes it down.
+    benefits: benefitsOf(product),
+    benefitPhotos: product.benefitPhotos ?? [],
     seo: product.seo ?? { title: blankText(), description: blankText() },
     active: product.active,
     lowStockAt: product.lowStockAt ?? DEFAULT_LOW_STOCK,
     // Sizes saved before stock counts start at 10 when they were in stock, for the admin to correct.
-    variants: variantsOf(product).map((v) => ({ id: v.id, label: v.label, price: v.price, compareAt: v.compareAt, stock: v.stock ?? (v.inStock ? 10 : 0), buy: stored?.sizes[v.id]?.buy ?? 0, pack: stored?.sizes[v.id]?.pack ?? 0 })),
+    types: groupsOf(product).map((g) => ({
+      name: g.type ?? blankText(),
+      sizes: g.variants.map((v) => {
+        const c = stored?.sizes[v.id];
+        return { id: v.id, label: v.label, price: v.price, compareAt: v.compareAt, stock: v.stock ?? (v.inStock ? 10 : 0), buy: c?.buy ?? 0, pack: c?.pack ?? 0, marketing: c?.marketing ?? 0 };
+      }),
+    })),
     costs,
   };
 }
@@ -68,11 +79,43 @@ export function ProductForm({ product, costs }: { product: Product | null; costs
   const fileInput = useRef<HTMLInputElement>(null);
   const set = (patch: Partial<ProductDraft>) => setDraft((d) => ({ ...d, ...patch }));
   const setSeo = (key: "title" | "description", lang: Lang, value: string) => set({ seo: { ...draft.seo, [key]: { ...draft.seo[key], [lang]: value } } });
-  const setSize = (i: number, patch: Partial<Size>) => set({ variants: draft.variants.map((v, j) => (j === i ? { ...v, ...patch } : v)) });
+  // Types, each with its sizes. With only one, the product has no types: its sizes stand alone, as before types.
+  const typed = draft.types.length > 1;
+  const sizeCount = draft.types.reduce((n, t) => n + t.sizes.length, 0);
+  const setTypes = (types: TypeDraft[]) => set({ types });
+  const setType = (t: number, patch: Partial<TypeDraft>) => setTypes(draft.types.map((x, j) => (j === t ? { ...x, ...patch } : x)));
+  const setSize = (t: number, i: number, patch: Partial<Size>) => setType(t, { sizes: draft.types[t]!.sizes.map((s, j) => (j === i ? { ...s, ...patch } : s)) });
+  const addSize = (t: number) => setType(t, { sizes: [...draft.types[t]!.sizes, blank()] });
+  const addType = () => setTypes([...draft.types, { name: blankText(), sizes: [blank()] }]);
+  // Down to one, the last one's name goes too, so its sizes stand alone again.
+  const removeType = (t: number) => {
+    const rest = draft.types.filter((_, j) => j !== t);
+    setTypes(rest.length === 1 ? [{ ...rest[0]!, name: blankText() }] : rest);
+  };
+  const sizeName = (t: TypeDraft, s: Size, i: number) => [typed && (t.name.en || t.name.bn || "New type"), s.label.en || s.label.bn || `Size ${i + 1}`].filter(Boolean).join(" · ");
+  const costed = draft.types.some((t) => t.sizes.some((s) => s.buy > 0));
+  const [costsOpen, setCostsOpen] = useState(false);
   const setText = (key: "name" | "description", lang: keyof Text, value: string) => set({ [key]: { ...draft[key], [lang]: value } });
   const setCosts = (patch: Partial<ProductDraft["costs"]>) => set({ costs: { ...draft.costs, ...patch } });
-  const perUnit = marketingPerUnit(draft.costs.marketing, draft.costs.monthlyUnits);
-
+  const benefits = draft.benefits ?? [];
+  const benefitPhotos = draft.benefitPhotos ?? [];
+  const setBenefits = (list: Benefit[]) => set({ benefits: list });
+  const setBenefit = (i: number, patch: Partial<Benefit>) => setBenefits(benefits.map((b, j) => (j === i ? { ...b, ...patch } : b)));
+  const moveBenefit = (i: number, by: -1 | 1) => {
+    const list = [...benefits];
+    [list[i], list[i + by]] = [list[i + by]!, list[i]!];
+    setBenefits(list);
+  };
+  const suggested = starterBenefits(draft.category);
+  const [uploadingBenefit, setUploadingBenefit] = useState(false);
+  const benefitInput = useRef<HTMLInputElement>(null);
+  const addBenefitPhoto = async (file: File) => {
+    setUploadingBenefit(true);
+    const r = await uploadPhoto(file, "products");
+    setUploadingBenefit(false);
+    if ("error" in r) return toast.error(r.error);
+    setDraft((d) => ({ ...d, benefitPhotos: [...(d.benefitPhotos ?? []), r.url].slice(0, MAX_BENEFIT_PHOTOS) }));
+  };
   useEffect(() => {
     if (!dirty) return;
     const warn = (e: BeforeUnloadEvent) => e.preventDefault();
@@ -121,7 +164,7 @@ export function ProductForm({ product, costs }: { product: Product | null; costs
         actions={
           <>
             <Button variant="outline" disabled={!dirty || pending} onClick={() => setDraft(saved)}>Discard</Button>
-            <Button loading={pending} disabled={uploading > 0 || (!dirty && Boolean(product))} onClick={onSave}>{product ? "Save changes" : "Save product"}</Button>
+            <Button loading={pending} disabled={uploading > 0 || uploadingBenefit || (!dirty && Boolean(product))} onClick={onSave}>{product ? "Save changes" : "Save product"}</Button>
           </>
         }
       />
@@ -166,6 +209,83 @@ export function ProductForm({ product, costs }: { product: Product | null; costs
             ))}
           </ContentCard>
 
+          <ContentCard
+            title="Benefits"
+            subtitle="Round badges on a dotted path beside the photo, on the product page."
+            action={<Button variant="secondary" disabled={benefits.length >= MAX_BENEFITS} onClick={() => setBenefits([...benefits, { icon: "leaf", title: blankText(), text: blankText() }])}>+ Add benefit</Button>}
+          >
+            <p className="text-caption text-fg-secondary">
+              Up to {MAX_BENEFITS}; more than 4 make a second bend with the second photo. The first line is bold and the second lighter, as in &ldquo;Complete protein / helps build muscle&rdquo;. Keep to what you can stand behind: what&apos;s in it, how it cooks, how it&apos;s made. No cure or prevention claims.
+            </p>
+            {benefits.length === 0 && (
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-md bg-muted p-4 text-caption text-fg-secondary">
+                None, so the section is hidden.
+                {suggested.length > 0 && <Button variant="outline" size="sm" onClick={() => setBenefits(suggested)}>Use the suggested {suggested.length}</Button>}
+              </div>
+            )}
+            <ol className="flex flex-col gap-3">
+              {benefits.map((b, i) => {
+                const n = i + 1;
+                const line = (key: "title" | "text", lang: Lang) => (
+                  <FormField label={`${key === "title" ? "First line" : "Second line"} · ${LANG_NAME[lang]}`} htmlFor={`benefit-${i}-${key}-${lang}`}>
+                    <input
+                      id={`benefit-${i}-${key}-${lang}`}
+                      lang={lang}
+                      maxLength={key === "title" ? 40 : 60}
+                      value={b[key][lang]}
+                      placeholder={{ title: { bn: "পূর্ণাঙ্গ প্রোটিন", en: "Complete protein" }, text: { bn: "পেশি গঠনে সাহায্য করে", en: "helps build muscle" } }[key][lang]}
+                      onChange={(e) => setBenefit(i, { [key]: { ...b[key], [lang]: e.target.value } })}
+                      className={cellField}
+                    />
+                  </FormField>
+                );
+                return (
+                  <li key={i} className="flex flex-col gap-4 rounded-md border border-border p-4">
+                    <div className="flex items-center gap-3">
+                      <span className="grid size-12 shrink-0 place-items-center rounded-full bg-butter-100 text-fg-primary">
+                        <BenefitIcon name={b.icon} className="size-6" />
+                      </span>
+                      <select aria-label={`Drawing for benefit ${n}`} value={b.icon} onChange={(e) => setBenefit(i, { icon: e.target.value as BenefitIconName })} className={cn(cellField, "w-auto min-w-0 max-w-56 flex-1")}>
+                        {BENEFIT_ICONS.map((name) => <option key={name} value={name}>{BENEFIT_ICON_LABEL[name]}</option>)}
+                      </select>
+                      <div className="ms-auto flex shrink-0 gap-1">
+                        <Button variant="ghost" size="icon" aria-label={`Move benefit ${n} up`} disabled={i === 0} onClick={() => moveBenefit(i, -1)}><Icon name="chevronUp" /></Button>
+                        <Button variant="ghost" size="icon" aria-label={`Move benefit ${n} down`} disabled={i === benefits.length - 1} onClick={() => moveBenefit(i, 1)}><Icon name="chevronDown" /></Button>
+                        <Button variant="ghost" size="icon" aria-label={`Remove benefit ${n}`} className="text-fg-error hover:bg-error-soft" onClick={() => setBenefits(benefits.filter((_, j) => j !== i))}><Icon name="x" /></Button>
+                      </div>
+                    </div>
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      {line("title", "bn")}
+                      {line("text", "bn")}
+                      {line("title", "en")}
+                      {line("text", "en")}
+                    </div>
+                  </li>
+                );
+              })}
+            </ol>
+            <div className="flex flex-col gap-3 border-t border-border pt-4">
+              <div>
+                <h3 className="text-label-md text-fg-primary">Photos for this section</h3>
+                <p className="text-caption text-fg-secondary">Optional. Best is the product cut out on a clear background (a PNG with no background), so it floats like a jar on a shelf. Without these, the product photos above are used.</p>
+              </div>
+              <div className="flex flex-wrap gap-3">
+                {benefitPhotos.map((url, i) => (
+                  <div key={url} className="relative size-28 overflow-hidden rounded-md border border-border bg-[repeating-conic-gradient(var(--color-neutral-100)_0_25%,transparent_0_50%)] bg-size-[16px_16px]">
+                    <img src={url} alt={`Benefits photo ${i + 1}`} className="size-full object-contain" />
+                    <StatusPill tone="neutral" className="absolute bottom-1.5 left-1.5 px-2 py-0.5">{i === 0 ? "First bend" : "Second bend"}</StatusPill>
+                    <button type="button" aria-label={`Remove benefits photo ${i + 1}`} onClick={() => set({ benefitPhotos: benefitPhotos.filter((u) => u !== url) })} className="absolute top-1.5 right-1.5 grid size-6 place-items-center rounded-full border border-border-strong bg-surface hover:bg-muted"><Icon name="x" className="size-3.5" /></button>
+                  </div>
+                ))}
+                {uploadingBenefit && <div className="grid size-28 place-items-center rounded-md bg-muted"><Spinner className="size-5 text-fg-tertiary" /></div>}
+                {benefitPhotos.length < MAX_BENEFIT_PHOTOS && !uploadingBenefit && (
+                  <button type="button" onClick={() => benefitInput.current?.click()} className="flex size-28 flex-col items-center justify-center gap-1 rounded-md border border-dashed border-border-brand bg-brand-subtle text-caption text-fg-brand transition-colors hover:bg-brand-soft focus-visible:outline-2 focus-visible:outline-brand"><Icon name="plus" />Add photo</button>
+                )}
+              </div>
+              <input ref={benefitInput} type="file" hidden accept="image/*" onChange={(e) => { const file = e.target.files?.[0]; e.target.value = ""; if (file) void addBenefitPhoto(file); }} />
+            </div>
+          </ContentCard>
+
           <ContentCard title="Photos" action={<span className="text-caption text-fg-secondary">First photo becomes the cover</span>}>
             <div className="flex flex-wrap gap-3">
               {draft.images.map((url, i) => (
@@ -185,62 +305,84 @@ export function ProductForm({ product, costs }: { product: Product | null; costs
             <p className="text-caption text-fg-tertiary">Up to {MAX_PHOTOS} photos, shrunk to WebP before they upload.</p>
           </ContentCard>
 
-          <ContentCard title="Sizes & stock" flush action={<span className="pr-6"><Button variant="secondary" disabled={draft.variants.length >= 12} onClick={() => set({ variants: [...draft.variants, blank()] })}>+ Add size</Button></span>}>
-            <Table bare minWidth="min-w-180" widths={["", "", "w-28", "w-28", "w-24", "w-24"]} head={<><Th>Size · বাংলা</Th><Th>Size · English</Th><Th>Price (৳)</Th><Th>Was (৳)</Th><Th>Stock</Th><Th><span className="sr-only">Remove</span></Th></>}>
-              {draft.variants.map((v, i) => (
-                <tr key={i} className="border-y border-border last:border-b-0">
-                  <Td><input aria-label="Size in Bangla" className={cellField} value={v.label.bn} placeholder="৫০০ গ্রাম" onChange={(e) => setSize(i, { label: { ...v.label, bn: e.target.value } })} /></Td>
-                  <Td><input aria-label="Size in English" className={cellField} value={v.label.en} placeholder="500 g" onChange={(e) => setSize(i, { label: { ...v.label, en: e.target.value } })} /></Td>
-                  <Td><input aria-label="Price" type="number" min={0} className={cellField} value={v.price || ""} onChange={(e) => setSize(i, { price: Number(e.target.value) })} /></Td>
-                  <Td><input aria-label="Was price" type="number" min={0} className={cellField} value={v.compareAt ?? ""} onChange={(e) => setSize(i, { compareAt: e.target.value ? Number(e.target.value) : null })} /></Td>
-                  <Td><input aria-label="Stock" type="number" min={0} className={cellField} value={v.stock} onChange={(e) => setSize(i, { stock: Number(e.target.value) })} /></Td>
-                  <Td><button type="button" disabled={draft.variants.length === 1} onClick={() => set({ variants: draft.variants.filter((_, j) => j !== i) })} className="text-label-md text-fg-error underline-offset-4 hover:underline disabled:opacity-30 disabled:hover:no-underline">Remove</button></Td>
-                </tr>
-              ))}
-            </Table>
-            <p className="px-6 pt-3 text-caption text-fg-tertiary">Orders take units off and cancelling puts them back. A size at 0 shows as sold out.</p>
+          <ContentCard
+            title="Sizes & stock"
+            subtitle={typed ? "Shoppers pick a type, then one of its sizes." : "Comes in kinds, like ঝোলা, পাটালি and চকলেট গুড়? Add a type for each, with its own sizes."}
+            flush
+            action={
+              <span className="flex shrink-0 flex-wrap justify-end gap-2 pr-6">
+                <Button variant={typed ? "secondary" : "outline"} disabled={draft.types.length >= MAX_TYPES || sizeCount >= MAX_SIZES} onClick={addType}>+ Add type</Button>
+                {!typed && <Button variant="secondary" disabled={sizeCount >= MAX_SIZES} onClick={() => addSize(0)}>+ Add size</Button>}
+              </span>
+            }
+          >
+            {draft.types.map((t, ti) => {
+              const typeName = t.name.en || t.name.bn || `type ${ti + 1}`;
+              return (
+                <section key={ti} aria-label={typed ? typeName : undefined} className={cn(ti > 0 && "mt-5 border-t border-border pt-5")}>
+                  {typed && (
+                    <div className="flex flex-wrap items-end gap-3 px-6 pb-4">
+                      <FormField label={`Type ${ti + 1} · বাংলা`} htmlFor={`type-${ti}-bn`} className="min-w-44 flex-1">
+                        <input id={`type-${ti}-bn`} lang="bn" maxLength={40} className={cellField} value={t.name.bn} placeholder="পাটালি গুড়" onChange={(e) => setType(ti, { name: { ...t.name, bn: e.target.value } })} />
+                      </FormField>
+                      <FormField label={`Type ${ti + 1} · English`} htmlFor={`type-${ti}-en`} className="min-w-44 flex-1">
+                        <input id={`type-${ti}-en`} maxLength={40} className={cellField} value={t.name.en} placeholder="Patali" onChange={(e) => setType(ti, { name: { ...t.name, en: e.target.value } })} />
+                      </FormField>
+                      <Button variant="ghost" className="text-fg-error hover:bg-error-soft" aria-label={`Remove ${typeName} and its sizes`} onClick={() => removeType(ti)}>Remove type</Button>
+                    </div>
+                  )}
+                  <Table bare minWidth="min-w-180" widths={["", "", "w-28", "w-28", "w-24", "w-24"]} head={<><Th>Size · বাংলা</Th><Th>Size · English</Th><Th>Price (৳)</Th><Th>Was (৳)</Th><Th>Stock</Th><Th><span className="sr-only">Remove</span></Th></>}>
+                    {t.sizes.map((v, i) => (
+                      <tr key={i} className="border-y border-border last:border-b-0">
+                        <Td><input aria-label={`Size in Bangla${typed ? `, ${typeName}` : ""}`} className={cellField} value={v.label.bn} placeholder="৫০০ গ্রাম" onChange={(e) => setSize(ti, i, { label: { ...v.label, bn: e.target.value } })} /></Td>
+                        <Td><input aria-label={`Size in English${typed ? `, ${typeName}` : ""}`} className={cellField} value={v.label.en} placeholder="500 g" onChange={(e) => setSize(ti, i, { label: { ...v.label, en: e.target.value } })} /></Td>
+                        <Td><input aria-label="Price" type="number" min={0} className={cellField} value={v.price || ""} onChange={(e) => setSize(ti, i, { price: Number(e.target.value) })} /></Td>
+                        <Td><input aria-label="Was price" type="number" min={0} className={cellField} value={v.compareAt ?? ""} onChange={(e) => setSize(ti, i, { compareAt: e.target.value ? Number(e.target.value) : null })} /></Td>
+                        <Td><input aria-label="Stock" type="number" min={0} className={cellField} value={v.stock} onChange={(e) => setSize(ti, i, { stock: Number(e.target.value) })} /></Td>
+                        <Td><button type="button" disabled={t.sizes.length === 1} onClick={() => setType(ti, { sizes: t.sizes.filter((_, j) => j !== i) })} className="text-label-md text-fg-error underline-offset-4 hover:underline disabled:opacity-30 disabled:hover:no-underline">Remove</button></Td>
+                      </tr>
+                    ))}
+                  </Table>
+                  {typed && (
+                    <div className="px-6 pt-3">
+                      <Button variant="outline" size="sm" disabled={sizeCount >= MAX_SIZES} onClick={() => addSize(ti)}>+ Add size to {t.name.en || t.name.bn || "this type"}</Button>
+                    </div>
+                  )}
+                </section>
+              );
+            })}
+            <p className="px-6 pt-4 text-caption text-fg-tertiary">Orders take units off and cancelling puts them back. A size at 0 shows as sold out.{typed && " Removing a type removes its sizes too."}</p>
           </ContentCard>
 
-          {/* For setting prices: what each size costs, what it makes at its price, and the price that keeps the target margin. */}
-          <ContentCard title="Costs & pricing" subtitle="Only you see this: it's kept encrypted, never on the store." flush>
-            <div className="grid items-start gap-4 px-6 pb-5 sm:grid-cols-3">
-              <FormField label="Marketing / month (৳)" htmlFor="marketing" hint="Spent promoting it in a month.">
-                <input id="marketing" type="number" min={0} step="any" value={draft.costs.marketing || ""} placeholder="0" onChange={(e) => setCosts({ marketing: Number(e.target.value) })} className="field" />
-              </FormField>
-              <FormField label="Expected sales / month" htmlFor="monthly-units" hint={perUnit > 0 ? `So ${money(perUnit)} of marketing per unit.` : "Units, all sizes together."}>
-                <input id="monthly-units" type="number" min={0} step={1} value={draft.costs.monthlyUnits || ""} placeholder="0" onChange={(e) => setCosts({ monthlyUnits: Number(e.target.value) })} className="field" />
-              </FormField>
-              <FormField label="Target margin (%)" htmlFor="target-margin" hint="The share of the price kept as profit.">
-                <input id="target-margin" type="number" min={0} max={MAX_TARGET_MARGIN} step="any" value={draft.costs.targetMargin} onChange={(e) => setCosts({ targetMargin: Number(e.target.value) })} className="field" />
-              </FormField>
-            </div>
-            <Table bare minWidth="min-w-180" widths={["", "w-28", "w-28", "w-28", "w-36", "w-40"]} head={<><Th>Size</Th><Th>Buying (৳)</Th><Th>Packing (৳)</Th><Th>Cost / unit</Th><Th>Profit now</Th><Th>Suggested</Th></>}>
-              {draft.variants.map((v, i) => {
-                const size = v.label.en || v.label.bn || `Size ${i + 1}`;
-                const p = priceSize({ cost: v, marketing: perUnit, price: v.price, targetMargin: draft.costs.targetMargin });
-                const tone = !p || p.margin === null ? "neutral" : p.margin < 0 ? "failed" : p.margin * 100 < draft.costs.targetMargin ? "pending" : "success";
-                return (
-                  <tr key={i} className="border-y border-border last:border-b-0">
-                    <Td className="truncate">{size}</Td>
-                    <Td><input aria-label={`Buying price, ${size}`} type="number" min={0} step="any" className={cellField} value={v.buy || ""} placeholder="0" onChange={(e) => setSize(i, { buy: Number(e.target.value) })} /></Td>
-                    <Td><input aria-label={`Packing cost, ${size}`} type="number" min={0} step="any" className={cellField} value={v.pack || ""} placeholder="0" onChange={(e) => setSize(i, { pack: Number(e.target.value) })} /></Td>
-                    <Td className="tabular-nums">{p ? money(p.cost) : <span className="text-fg-tertiary">—</span>}</Td>
-                    <Td>{p && p.profit !== null && p.margin !== null ? <StatusPill tone={tone} className="tabular-nums">{money(p.profit)} · {percent(p.margin)}</StatusPill> : <span className="text-fg-tertiary">—</span>}</Td>
-                    <Td>
-                      {p ? (
-                        <div className="flex items-center gap-2 tabular-nums">
-                          {money(p.suggested)}
-                          {p.suggested !== v.price && <Button variant="outline" size="sm" aria-label={`Use ${money(p.suggested)} as the price of ${size}`} onClick={() => setSize(i, { price: p.suggested })}>Use</Button>}
-                        </div>
-                      ) : (
-                        <span className="text-fg-tertiary">—</span>
-                      )}
-                    </Td>
-                  </tr>
-                );
-              })}
-            </Table>
-            <p className="px-6 pt-3 text-caption text-fg-tertiary">Cost per unit is buying + packing + marketing per unit: selling below it loses money. Profit is green at or above your target margin, amber under it, red at a loss. The suggested price keeps the target margin, rounded up to the next ৳10; Use puts it in that size&apos;s price above.</p>
+          {/* What each size makes at its price; the costs themselves are typed in the modal below, so this stays short. */}
+          <ContentCard
+            title="Costs & pricing"
+            subtitle="Only you see this: it's kept encrypted, never on the store."
+            flush
+            action={<span className="shrink-0 pr-6"><Button variant="secondary" onClick={() => setCostsOpen(true)}>{costed ? "Edit costs" : "Add costs"}</Button></span>}
+          >
+            {costed ? (
+              <>
+                <Table bare minWidth="min-w-140" widths={["", "w-28", "w-28", "w-40"]} head={<><Th>Size</Th><Th>Cost / unit</Th><Th>Price</Th><Th>Profit</Th></>}>
+                  {draft.types.flatMap((t, ti) =>
+                    t.sizes.map((v, i) => {
+                      const p = priceSize({ cost: v, price: v.price, markup: draft.costs.markup });
+                      return (
+                        <tr key={`${ti}-${i}`} className="border-y border-border last:border-b-0">
+                          <Td className="truncate">{sizeName(t, v, i)}</Td>
+                          <Td className="tabular-nums">{p ? money(p.cost) : <span className="text-fg-tertiary">—</span>}</Td>
+                          <Td className="tabular-nums">{v.price ? money(v.price) : <span className="text-fg-tertiary">—</span>}</Td>
+                          <Td>{p && p.profit !== null && p.markup !== null ? <StatusPill tone={profitTone(p, draft.costs.markup)} className="tabular-nums">{money(p.profit)} · {percent(p.markup)}</StatusPill> : <span className="text-fg-tertiary">—</span>}</Td>
+                        </tr>
+                      );
+                    }),
+                  )}
+                </Table>
+                <p className="px-6 pt-3 text-caption text-fg-tertiary">Profit is what&apos;s left of the price after the cost, and how much that is on top of the cost. Green at or over your {draft.costs.markup}%, amber under it, red at a loss.</p>
+              </>
+            ) : (
+              <p className="px-6 text-body-sm text-fg-secondary">No costs yet. Add what one unit of each size costs to buy, pack and market, and you&apos;ll see its profit here and a price to sell it at.</p>
+            )}
           </ContentCard>
         </div>
 
@@ -295,6 +437,59 @@ export function ProductForm({ product, costs }: { product: Product | null; costs
           {product && <Button variant="outline" className="w-full text-fg-error hover:bg-error-soft" onClick={() => setConfirmDelete(true)}>Delete product</Button>}
         </div>
       </div>
+
+      <Modal
+        open={costsOpen}
+        onOpenChange={setCostsOpen}
+        title="Costs & pricing"
+        description="For one unit of each size. Its cost is buying + packing + marketing, and your profit goes on top of that."
+        footer={<Button onClick={() => setCostsOpen(false)}>Done</Button>}
+      >
+        <FormField label="Profit on top of cost (%)" htmlFor="markup" hint={`At ${draft.costs.markup || 0}%, a ৳265 cost sells for ${money(priceSize({ cost: { buy: 265, pack: 0, marketing: 0 }, price: 0, markup: draft.costs.markup })!.suggested)}: rounded up to the next ৳10.`}>
+          <input id="markup" type="number" min={0} max={MAX_MARKUP} step="any" value={draft.costs.markup} onChange={(e) => setCosts({ markup: Number(e.target.value) })} className="field" />
+        </FormField>
+        {draft.types.map((t, ti) => (
+          <div key={ti} className="flex flex-col gap-3">
+            {typed && <h3 className="border-t border-border pt-4 text-label-md text-fg-primary">{t.name.en || t.name.bn || `Type ${ti + 1}`}</h3>}
+            {t.sizes.map((v, i) => {
+              const name = sizeName(t, v, i);
+              const p = priceSize({ cost: v, price: v.price, markup: draft.costs.markup });
+              const field = (key: "buy" | "pack" | "marketing", label: string) => (
+                <FormField label={label} htmlFor={`cost-${ti}-${i}-${key}`}>
+                  <input id={`cost-${ti}-${i}-${key}`} aria-label={`${label}, ${name}`} type="number" min={0} step="any" inputMode="decimal" className={cellField} value={v[key] || ""} placeholder="0" onChange={(e) => setSize(ti, i, { [key]: Number(e.target.value) })} />
+                </FormField>
+              );
+              return (
+                <div key={i} className="flex flex-col gap-3 rounded-md border border-border p-4">
+                  <p className="flex items-baseline justify-between gap-3 text-label-md text-fg-primary">
+                    <span className="truncate">{v.label.en || v.label.bn || `Size ${i + 1}`}</span>
+                    <span className="shrink-0 text-caption font-normal text-fg-secondary">Price now {v.price ? money(v.price) : "—"}</span>
+                  </p>
+                  <div className="grid grid-cols-3 gap-3">
+                    {field("buy", "Buying ৳")}
+                    {field("pack", "Packing ৳")}
+                    {field("marketing", "Marketing ৳")}
+                  </div>
+                  {p ? (
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-muted px-3 py-2.5 text-body-sm">
+                      <span className="tabular-nums">
+                        Cost {money(p.cost)} + {draft.costs.markup || 0}% = <strong className="font-semibold">{money(p.suggested)}</strong>
+                      </span>
+                      <span className="flex items-center gap-2">
+                        {p.profit !== null && p.markup !== null && <StatusPill tone={profitTone(p, draft.costs.markup)} className="tabular-nums">Now {money(p.profit)} · {percent(p.markup)}</StatusPill>}
+                        {p.suggested !== v.price && <Button variant="outline" size="sm" aria-label={`Use ${money(p.suggested)} as the price of ${name}`} onClick={() => setSize(ti, i, { price: p.suggested })}>Use {money(p.suggested)}</Button>}
+                      </span>
+                    </div>
+                  ) : (
+                    <p className="text-caption text-fg-tertiary">Add the buying price to see its cost and a price to sell at.</p>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        ))}
+        <p className="text-caption text-fg-tertiary">Use puts that price in the size&apos;s price. Nothing is kept until you save the product.</p>
+      </Modal>
 
       <Modal
         open={confirmDelete}

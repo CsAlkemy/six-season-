@@ -23,7 +23,7 @@ import { DEFAULT_FROM, EMAIL_ADDRESS, type EmailConfig, type EmailView, emailVie
 import { testEmail, testTelegram } from "@/lib/notify";
 import { botOf, CHAT_ID, chatInfo, loadTelegramConfig, recentChats, saveTelegramConfig, sendTelegram, type TelegramChat, type TelegramView, telegramView, TOKEN } from "@/lib/telegram";
 import { readVault } from "@/lib/vault";
-import { MAX_TARGET_MARGIN, type ProductCosts } from "@/lib/costing";
+import { MAX_MARKUP, type ProductCosts } from "@/lib/costing";
 import { saveProductCosts } from "@/lib/product-costs";
 import { canCancel, editBlock, NEXT_STEP, normalizeOrderNo, withStatus } from "@/lib/orders";
 import { createOrder, editOrder, type OrderChanges, type PlaceResult } from "@/lib/place-order";
@@ -37,7 +37,7 @@ import { moveStock, summarize, withStock } from "@/lib/stock";
 import { taka } from "@/lib/i18n";
 import { feedbackMedia, isFeedbackId, loadFeedback, removeFeedback } from "@/lib/feedback";
 import { MAX_FEEDBACK_LINE, MAX_TESTIMONIAL_TEXT, MAX_TESTIMONIALS } from "@/lib/testimonials";
-import { COURIERS, type CourierId, LANGS, MAX_PHOTOS, SEASONS, SOCIALS, type FaqItem, type HomeReview, type Shipment, type HomeSection, type Lang, type Order, type PaymentKind, type PaymentMethod, type Product, type Settings, type Text, type Testimonial, type Tone, type Variant, type FeedbackSubmission } from "@/lib/types";
+import { BENEFIT_ICONS, type Benefit, MAX_BENEFIT_PHOTOS, MAX_BENEFITS, COURIERS, type CourierId, LANGS, MAX_PHOTOS, SEASONS, SOCIALS, MAX_SIZES, MAX_TYPES, type FaqItem, type HomeReview, type Shipment, type HomeSection, type Lang, type Order, type PaymentKind, type PaymentMethod, type Product, type Settings, type Text, type Testimonial, type Tone, type Variant, type FeedbackSubmission } from "@/lib/types";
 
 export type Saved = { ok: true; id?: string } | { ok: false; error: string };
 
@@ -349,13 +349,34 @@ export interface ProductDraft {
   details: Text;
   /** The home page tile's one line; optional, so an older form leaves it as it was. */
   tagline?: Text;
+  /** The product page's Benefits; optional like the tagline. */
+  benefits?: Benefit[];
+  benefitPhotos?: string[];
   seo: { title: Text; description: Text };
   active: boolean;
   lowStockAt: number;
-  /** `buy` and `pack` are one unit's costs (Costs & pricing); they go to the vault, never into the product. */
-  variants: { id: string; label: Text; price: number; compareAt: number | null; stock: number; buy: number; pack: number }[];
+  /** The product's types, each with its sizes; a product without types sends one with an empty name. */
+  types: TypeDraft[];
   /** The rest of Costs & pricing, also kept in the vault. */
-  costs: { marketing: number; monthlyUnits: number; targetMargin: number };
+  costs: { markup: number };
+}
+
+/** A type as the form sends it: "পাটালি গুড়" / "Patali" and its sizes. */
+export interface TypeDraft {
+  name: Text;
+  sizes: SizeDraft[];
+}
+
+/** One size; `buy`, `pack` and `marketing` are one unit's costs (Costs & pricing), for the vault, never the product. */
+export interface SizeDraft {
+  id: string;
+  label: Text;
+  price: number;
+  compareAt: number | null;
+  stock: number;
+  buy: number;
+  pack: number;
+  marketing: number;
 }
 
 /** A cost in taka: paisa allowed (packing can be ৳2.50), nothing negative. */
@@ -372,7 +393,14 @@ export async function saveProduct(draft: ProductDraft): Promise<Saved> {
   if (!slug) return { ok: false, error: "Add a URL slug in English letters." };
   if (products.some((p) => p.slug === slug && p.id !== existing?.id)) return { ok: false, error: `Another product already uses "${slug}".` };
 
-  const raw = Array.isArray(draft.variants) ? draft.variants.slice(0, 12) : [];
+  // Types: a product with just one has none, whatever it's called. With more, every one needs its name in both
+  // languages, and no two alike, as the store tells them apart by their words.
+  const types = (Array.isArray(draft.types) ? draft.types.slice(0, MAX_TYPES) : []).map((t) => ({ name: text(t?.name, 40), sizes: Array.isArray(t?.sizes) ? t.sizes : [] }));
+  const typed = types.length > 1;
+  if (typed && types.some((t) => !t.name.bn || !t.name.en)) return { ok: false, error: "Name every type in both languages, e.g. পাটালি গুড় / Patali." };
+  if (typed && new Set(types.map((t) => t.name.bn)).size < types.length || new Set(types.map((t) => t.name.en.toLowerCase())).size < types.length) return { ok: false, error: "Two types have the same name." };
+  if (types.some((t) => !t.sizes.length)) return { ok: false, error: "Give every type at least one size." };
+  const raw = types.flatMap((t) => t.sizes.map((s) => ({ ...s, type: t.name }))).slice(0, MAX_SIZES);
   if (!raw.length) return { ok: false, error: "Add at least one size." };
   const ids = new Set<string>();
   const variants: Variant[] = raw.map((v) => {
@@ -381,13 +409,22 @@ export async function saveProduct(draft: ProductDraft): Promise<Saved> {
     if (ids.has(id)) id = `v-${crypto.randomUUID().slice(0, 6)}`;
     ids.add(id);
     const compareAt = money(v.compareAt);
-    return withStock({ id, label: text(v.label, 40), price: money(v.price), compareAt: compareAt > 0 ? compareAt : null, inStock: true }, Math.min(money(v.stock), 99_999));
+    return withStock({ id, ...(typed && { type: v.type }), label: text(v.label, 40), price: money(v.price), compareAt: compareAt > 0 ? compareAt : null, inStock: true }, Math.min(money(v.stock), 99_999));
   });
   if (variants.some((v) => !v.label.bn || !v.label.en)) return { ok: false, error: "Name every size in both languages, e.g. ৫০০ গ্রাম / 500 g." };
   if (variants.some((v) => v.price <= 0)) return { ok: false, error: "Give every size a price." };
 
   const images = (Array.isArray(draft.images) ? draft.images : []).filter(isImage).slice(0, MAX_PHOTOS);
   const details: Text = { bn: productHtml(draft.details?.bn), en: productHtml(draft.details?.en) };
+  // A form without them leaves both as they were; rows with no words in either language are dropped.
+  const benefits: Benefit[] | undefined = Array.isArray(draft.benefits)
+    ? draft.benefits
+        .slice(0, MAX_BENEFITS)
+        .map((b) => ({ icon: BENEFIT_ICONS.find((i) => i === b?.icon) ?? "leaf", title: text(b?.title, 40), text: text(b?.text, 60) }))
+        .filter((b) => b.title.bn || b.title.en)
+    : existing?.benefits;
+  if (benefits?.some((b) => !b.title.bn || !b.title.en)) return { ok: false, error: "Give every benefit its first line in both languages." };
+  const benefitPhotos = Array.isArray(draft.benefitPhotos) ? draft.benefitPhotos.filter(isImage).slice(0, MAX_BENEFIT_PHOTOS) : (existing?.benefitPhotos ?? []);
   const id = existing?.id ?? `${slug}-${crypto.randomUUID().slice(0, 4)}`;
   const product = summarize({
     id,
@@ -406,6 +443,8 @@ export async function saveProduct(draft: ProductDraft): Promise<Saved> {
     category: CATEGORIES.some((c) => c.id === draft.category) ? draft.category : "",
     details,
     tagline: draft.tagline ? text(draft.tagline, 60) : (existing?.tagline ?? { bn: "", en: "" }),
+    benefits,
+    benefitPhotos,
     seo: { title: text(draft.seo?.title, 70), description: text(draft.seo?.description, 200) },
     inStock: true,
     active: Boolean(draft.active),
@@ -417,10 +456,8 @@ export async function saveProduct(draft: ProductDraft): Promise<Saved> {
   const costs: ProductCosts | null =
     draft.costs && typeof draft.costs === "object"
       ? {
-          sizes: Object.fromEntries(variants.map((v, i) => [v.id, { buy: amount(raw[i]?.buy), pack: amount(raw[i]?.pack) }])),
-          marketing: amount(draft.costs.marketing),
-          monthlyUnits: Math.min(money(draft.costs.monthlyUnits), 10_000_000),
-          targetMargin: Math.min(Math.max(Math.round((Number(draft.costs.targetMargin) || 0) * 10) / 10, 0), MAX_TARGET_MARGIN),
+          sizes: Object.fromEntries(variants.map((v, i) => [v.id, { buy: amount(raw[i]?.buy), pack: amount(raw[i]?.pack), marketing: amount(raw[i]?.marketing) }])),
+          markup: Math.min(Math.max(Math.round((Number(draft.costs.markup) || 0) * 10) / 10, 0), MAX_MARKUP),
         }
       : null;
 
@@ -431,7 +468,7 @@ export async function saveProduct(draft: ProductDraft): Promise<Saved> {
   } catch (error) {
     return failed(error);
   }
-  if (existing) await dropUploads([...(existing.images ?? []), existing.image ?? ""].filter((u) => u && !images.includes(u)));
+  if (existing) await dropUploads([...(existing.images ?? []), existing.image ?? "", ...(existing.benefitPhotos ?? [])].filter((u) => u && !images.includes(u) && !benefitPhotos.includes(u)));
   refreshStorefront();
   revalidatePath("/admin", "layout");
   return { ok: true, id };
@@ -462,7 +499,7 @@ export async function deleteProduct(id: string): Promise<Saved> {
   } catch (error) {
     return failed(error);
   }
-  await dropUploads([...new Set([...(product.images ?? []), product.image ?? ""])].filter(Boolean));
+  await dropUploads([...new Set([...(product.images ?? []), product.image ?? "", ...(product.benefitPhotos ?? [])])].filter(Boolean));
   // Its costs go with it. The product is already gone, so a failure here only leaves an unused entry behind.
   await saveProductCosts(product.id, null).catch(() => {});
   refreshStorefront();

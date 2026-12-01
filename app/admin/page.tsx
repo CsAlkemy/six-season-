@@ -8,6 +8,7 @@ import { taka } from "@/lib/i18n";
 import { dhakaTime, IN_PROGRESS_STATUSES, reachedAt, STATUS_LABEL } from "@/lib/orders";
 import { DEFAULT_LOW_STOCK, lowVariants } from "@/lib/stock";
 import { ORDER_STATUSES } from "@/lib/types";
+import { variantName } from "@/lib/variants";
 
 export const metadata: Metadata = { title: "Dashboard" };
 
@@ -158,7 +159,7 @@ export default async function Dashboard() {
                 return (
                   <li key={`${p.id}:${v.id}`} className="flex flex-col gap-1.5">
                     <p className="flex items-start justify-between gap-3 text-label-md">
-                      <Link href={`/admin/products/${p.id}`} className="text-fg-primary hover:text-fg-brand">{p.name.en} <span className="font-normal text-fg-tertiary">· {v.label.en}</span></Link>
+                      <Link href={`/admin/products/${p.id}`} className="text-fg-primary hover:text-fg-brand">{p.name.en} <span className="font-normal text-fg-tertiary">· {variantName(v, "en")}</span></Link>
                       <span className="shrink-0 text-fg-error">{v.stock ? `${v.stock} left` : "Sold out"}</span>
                     </p>
                     <span aria-hidden className="flex h-1.5 overflow-hidden rounded-full bg-muted"><span className={share < 0.25 ? "bg-fg-error" : "bg-accent"} style={{ width: `${share * 100}%`, minWidth: v.stock ? undefined : 6 }} /></span>

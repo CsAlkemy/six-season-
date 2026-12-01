@@ -1,5 +1,5 @@
 import type { OrderItem, Product, Variant } from "./types";
-import { variantsOf } from "./variants";
+import { variantName, variantsOf, variantText } from "./variants";
 
 /** A size with a count is in stock while it has units; one without (older saves) keeps its in/out switch. */
 export const withStock = (variant: Variant, stock: number): Variant => ({ ...variant, stock, inStock: stock > 0 });
@@ -34,7 +34,7 @@ export function moveStock(products: Product[], items: OrderItem[], sign: 1 | -1)
       const n = qty.get(`${product.id}:${variant.id}`);
       if (!n || variant.stock === undefined) return variant;
       const stock = variant.stock + sign * n;
-      if (stock < 0) short.push(`${product.name.en} (${variant.label.en})`);
+      if (stock < 0) short.push(`${product.name.en} (${variantName(variant, "en")})`);
       changed = true;
       return withStock(variant, Math.max(0, stock));
     });
@@ -63,7 +63,7 @@ export function stockAlerts(before: Product[], after: Product[]): StockAlert[] {
       const now = variant.stock;
       if (was === undefined || now === undefined || now >= was) return [];
       const crossed = (was > level && now <= level) || (was > 0 && now === 0);
-      return crossed ? [{ product: product.name.en, size: variant.label.en, left: now, productId: product.id }] : [];
+      return crossed ? [{ product: product.name.en, size: variantName(variant, "en"), left: now, productId: product.id }] : [];
     });
   });
 }
@@ -77,5 +77,5 @@ export function summarize(product: Product): Product {
   if (!variants.length) return product;
   const pool = variants.some((v) => v.inStock) ? variants.filter((v) => v.inStock) : variants;
   const lead = pool.reduce((min, v) => (v.price < min.price ? v : min));
-  return { ...product, price: lead.price, compareAt: lead.compareAt, unit: lead.label, inStock: variants.some((v) => v.inStock) };
+  return { ...product, price: lead.price, compareAt: lead.compareAt, unit: variantText(lead), inStock: variants.some((v) => v.inStock) };
 }

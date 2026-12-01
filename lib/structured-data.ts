@@ -9,7 +9,7 @@ import { otherLang, STORE_NAME, t } from "./i18n";
 import type { RatingSummary } from "./reviews";
 import { absolute, homeSeo, intlPhone, SITE_URL } from "./site";
 import { type Lang, type Product, type Review, type Settings, SOCIALS, type Variant } from "./types";
-import { itemId, photosOf, SIZE_PARAM, variantsOf } from "./variants";
+import { itemId, photosOf, SIZE_PARAM, variantName, variantsOf } from "./variants";
 
 const STORE_ID = `${SITE_URL}/#store`;
 const WEBSITE_ID = `${SITE_URL}/#website`;
@@ -124,7 +124,7 @@ export function productJsonLd(product: Product, lang: Lang, reviews: Review[], s
               hasVariant: variants.map((v) => ({
                 "@type": "Product",
                 sku: itemId(product, v),
-                name: `${product.name[lang]} · ${v.label[lang]}`,
+                name: `${product.name[lang]} · ${variantName(v, lang)}`,
                 size: v.label[lang],
                 image,
                 offers: offer(v),

@@ -15,7 +15,7 @@ import { isCash } from "@/lib/payments";
 import { sized } from "@/lib/photo-sizes";
 import { deliveryFee, methodAvailable } from "@/lib/pricing";
 import type { Lang, Product, Settings } from "@/lib/types";
-import { defaultVariant, findVariant, itemId, variantsOf } from "@/lib/variants";
+import { defaultVariant, findVariant, itemId, variantName, variantsOf } from "@/lib/variants";
 
 import { QtyStepper } from "./add-to-cart";
 import { useCart } from "./cart-provider";
@@ -113,7 +113,7 @@ export function Checkout({ lang, products, delivery, methods, customer, sms }: P
   const zone = zones.find((z) => z.id === zoneId);
   const fee = zone ? deliveryFee(zone, subtotal) : 0;
   const total = subtotal + fee;
-  const tracked = lines.map((l) => ({ id: itemId(l.product, l.variant), name: l.product.name[lang], variant: l.variant.label[lang], price: l.variant.price, qty: l.qty }));
+  const tracked = lines.map((l) => ({ id: itemId(l.product, l.variant), name: l.product.name[lang], variant: variantName(l.variant, lang), price: l.variant.price, qty: l.qty }));
   const available = methods.filter((m) => methodAvailable(m, total));
   const selected = available.find((m) => m.id === method) ?? available[0];
   // Products with nothing in the cart yet, each in the size a shopper starts on, so a second item needs no detour.
@@ -197,7 +197,7 @@ export function Checkout({ lang, products, delivery, methods, customer, sms }: P
   const addExtra = (product: Product) => {
     const variant = defaultVariant(product);
     cart.add(product.id, variant.id);
-    trackAddToCart({ id: itemId(product, variant), name: product.name[lang], variant: variant.label[lang], price: variant.price, qty: 1 });
+    trackAddToCart({ id: itemId(product, variant), name: product.name[lang], variant: variantName(variant, lang), price: variant.price, qty: 1 });
     setAdded(`${product.name[lang]}: ${d.added}`);
   };
 
@@ -242,7 +242,7 @@ export function Checkout({ lang, products, delivery, methods, customer, sms }: P
               <div className="min-w-0 flex-1">
                 <p className="truncate font-semibold">{product.name[lang]}</p>
                 <p className="font-display text-body-md font-medium text-fg-secondary">
-                  {variant.label[lang]} · {taka(variant.price, lang)}
+                  {variantName(variant, lang)} · {taka(variant.price, lang)}
                 </p>
               </div>
               {/* A phone gets its own row, so the buttons can be a thumb's size without squeezing the name. */}
@@ -275,7 +275,7 @@ export function Checkout({ lang, products, delivery, methods, customer, sms }: P
                       </span>
                       <div className="min-w-0">
                         <p className="line-clamp-2 font-semibold leading-snug">{product.name[lang]}</p>
-                        <p className="font-display text-body-sm text-fg-secondary">{variant.label[lang]}</p>
+                        <p className="font-display text-body-sm text-fg-secondary">{variantName(variant, lang)}</p>
                       </div>
                     </div>
                     <button type="button" onClick={() => addExtra(product)} className="btn-secondary h-11 w-full px-3 text-label-md sm:px-3">

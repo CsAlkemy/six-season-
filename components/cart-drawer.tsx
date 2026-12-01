@@ -7,6 +7,7 @@ import { useEffect, useRef } from "react";
 import { taka } from "@/lib/i18n";
 import { sized } from "@/lib/photo-sizes";
 import type { Lang, Text, Variant } from "@/lib/types";
+import { variantName } from "@/lib/variants";
 
 import { QtyStepper } from "./add-to-cart";
 import { useCart } from "./cart-provider";
@@ -149,7 +150,7 @@ export function CartDrawer({ lang, products, labels: l }: { lang: Lang; products
                             {product.name[lang]}
                           </Link>
                           <p className="mt-0.5 font-display text-body-sm text-fg-secondary">
-                            {variant.label[lang]} · {taka(variant.price, lang)} {l.each}
+                            {variantName(variant, lang)} · {taka(variant.price, lang)} {l.each}
                           </p>
                         </div>
                         <button

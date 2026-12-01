@@ -15,7 +15,7 @@ import { readPhoto } from "./photo";
 import { type Face, face, glyphPath, measure, shape } from "./shaping";
 import { SITE_URL } from "./site";
 import type { Lang, Product } from "./types";
-import { defaultVariant, photosOf, variantsOf } from "./variants";
+import { defaultVariant, photosOf, variantName, variantsOf } from "./variants";
 
 export const OG_SIZE = { width: 1200, height: 630 };
 const { width: W, height: H } = OG_SIZE;
@@ -147,7 +147,7 @@ export async function productCard(product: Product, lang: Lang): Promise<Buffer>
   const variants = variantsOf(product);
   const variant = defaultVariant(product);
   const price = variants.length > 1 ? fromPrice(variant.price, lang) : taka(variant.price, lang);
-  const unit = variants.length > 1 ? `· ${variants.length.toLocaleString(lang === "bn" ? "bn-BD" : "en")} ${d.sizes}` : `/ ${variant.label[lang]}`;
+  const unit = variants.length > 1 ? `· ${variants.length.toLocaleString(lang === "bn" ? "bn-BD" : "en")} ${d.sizes}` : `/ ${variantName(variant, lang)}`;
 
   const name = fit(a.display, product.name[lang], [68, 60, 52, 46], maxWidth, 3);
   const title = paragraph(a.display, name.lines, x, 228, name.size, 1.22, INK);

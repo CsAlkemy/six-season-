@@ -2,7 +2,7 @@ import Link from "next/link";
 
 import { fromPrice, t, taka } from "@/lib/i18n";
 import type { Lang, Product } from "@/lib/types";
-import { defaultVariant, itemId, savingPercent, variantsOf } from "@/lib/variants";
+import { defaultVariant, groupsOf, itemId, savingPercent, variantName, variantsOf } from "@/lib/variants";
 
 import { CardActions } from "./add-to-cart";
 import { BanglaName } from "./bangla-name";
@@ -24,6 +24,9 @@ export function ProductCard({ product, lang, priority = false }: { product: Prod
   const variants = variantsOf(product);
   const many = variants.length > 1;
   const variant = defaultVariant(product);
+  // With types (Jhola, Patali, Chocolate), the chips name those rather than every size of every type.
+  const groups = groupsOf(product);
+  const chips = groups.length > 1 ? groups.map((g) => ({ key: g.key, text: g.type![lang], inStock: g.variants.some((v) => v.inStock) })) : variants.map((v) => ({ key: v.id, text: v.label[lang], inStock: v.inStock }));
   const inStock = variants.some((v) => v.inStock);
   const saving = many ? null : savingPercent(variant);
 
@@ -68,13 +71,13 @@ export function ProductCard({ product, lang, priority = false }: { product: Prod
           <p className="flex flex-wrap items-baseline gap-x-2">
             <span className="font-display text-h4 leading-none font-bold">{many ? fromPrice(variant.price, lang) : taka(variant.price, lang)}</span>
             {!many && variant.compareAt && <s className="text-body-sm text-fg-tertiary">{taka(variant.compareAt, lang)}</s>}
-            {!many && <span className="font-display text-body-sm font-medium text-fg-secondary">/ {variant.label[lang]}</span>}
+            {!many && <span className="font-display text-body-sm font-medium text-fg-secondary">/ {variantName(variant, lang)}</span>}
           </p>
           {many && (
-            <ul aria-label={d.sizes} className="flex flex-wrap gap-1.5">
-              {variants.map((v) => (
-                <li key={v.id} className={`season-chip rounded-full px-2.5 py-0.5 font-display text-caption font-medium ${v.inStock ? "" : "text-fg-tertiary line-through"}`}>
-                  {v.label[lang]}
+            <ul aria-label={groups.length > 1 ? d.types : d.sizes} className="flex flex-wrap gap-1.5">
+              {chips.map((c) => (
+                <li key={c.key} className={`season-chip rounded-full px-2.5 py-0.5 font-display text-caption font-medium ${c.inStock ? "" : "text-fg-tertiary line-through"}`}>
+                  {c.text}
                 </li>
               ))}
             </ul>
@@ -94,7 +97,7 @@ export function ProductCard({ product, lang, priority = false }: { product: Prod
             <CardActions
               id={product.id}
               variant={variant.id}
-              item={{ id: itemId(product, variant), name: product.name[lang], variant: variant.label[lang], price: variant.price }}
+              item={{ id: itemId(product, variant), name: product.name[lang], variant: variantName(variant, lang), price: variant.price }}
               cartHref={`/cart`}
               label={d.addShort}
               addedLabel={d.added}

@@ -1,4 +1,4 @@
-import { isEmptyCosts, type ProductCosts } from "./costing";
+import { isEmptyCosts, type ProductCosts, readCosts } from "./costing";
 import { readVault, writeVault } from "./vault";
 
 /**
@@ -6,10 +6,11 @@ import { readVault, writeVault } from "./vault";
  * buying price is the store's own business. Server only; the admin's product page reads them for its form.
  */
 const VAULT = "costs";
-type AllCosts = Record<string, ProductCosts>;
+/** Entries saved before marketing was per unit are in an older shape; readCosts brings them up to date. */
+type AllCosts = Record<string, unknown>;
 
 export async function loadProductCosts(id: string): Promise<ProductCosts | null> {
-  return (await readVault<AllCosts>(VAULT))?.[id] ?? null;
+  return readCosts((await readVault<AllCosts>(VAULT))?.[id]);
 }
 
 /** Keeps one product's costs; null, or nothing filled in, removes them. Writes nothing when they haven't changed. */
