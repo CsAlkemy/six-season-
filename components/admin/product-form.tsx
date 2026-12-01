@@ -219,11 +219,11 @@ export function ProductForm({ product, costs }: { product: Product | null; costs
 
           <ContentCard
             title="Benefits"
-            subtitle="Round badges on a dotted path beside the photo, on the product page."
+            subtitle="Round badges either side of a circle, on the product page."
             action={<Button variant="secondary" disabled={benefits.length >= MAX_BENEFITS} onClick={addBenefit}>+ Add benefit</Button>}
           >
             <p className="text-caption text-fg-secondary">
-              Up to {MAX_BENEFITS}; more than 4 make a second bend with the second photo. The first line is bold and the second lighter, as in &ldquo;Complete protein / helps build muscle&rdquo;. Keep to what you can stand behind: what&apos;s in it, how it cooks, how it&apos;s made. No cure or prevention claims.
+              Up to {MAX_BENEFITS}, half each side of the circle. The first line is bold and the second lighter, as in &ldquo;Complete protein / helps build muscle&rdquo;. Keep to what you can stand behind: what&apos;s in it, how it cooks, how it&apos;s made. No cure or prevention claims.
             </p>
             {benefits.length === 0 && (
               <div className="flex flex-wrap items-center justify-between gap-3 rounded-md bg-muted p-4 text-caption text-fg-secondary">
@@ -302,15 +302,15 @@ export function ProductForm({ product, costs }: { product: Product | null; costs
             })()}
             <div className="flex flex-col gap-3 border-t border-border pt-4">
               <div>
-                <h3 className="text-label-md text-fg-primary">Photos for this section</h3>
-                <p className="text-caption text-fg-secondary">Only these show in the section, never the product photos. The first sits on the first bend and the second on the second (one does both). Best is the product cut out on a clear background (a PNG with no background), so it floats like a jar on a shelf.</p>
+                <h3 className="text-label-md text-fg-primary">Photo for the circle</h3>
+                <p className="text-caption text-fg-secondary">Optional, and never the product photos. Shown round, so keep the product in the middle of a square photo. Without one, the circle has a drawing for the category (gur, ghee, oil or eggs).</p>
               </div>
               <div className="flex flex-wrap gap-3">
                 {benefitPhotos.map((url, i) => (
-                  <div key={url} className="relative size-28 overflow-hidden rounded-md border border-border bg-[repeating-conic-gradient(var(--color-neutral-100)_0_25%,transparent_0_50%)] bg-size-[16px_16px]">
-                    <img src={url} alt={`Benefits photo ${i + 1}`} className="size-full object-contain" />
-                    <StatusPill tone="neutral" className="absolute bottom-1.5 left-1.5 px-2 py-0.5">{i === 0 ? "First bend" : "Second bend"}</StatusPill>
-                    <button type="button" aria-label={`Remove benefits photo ${i + 1}`} onClick={() => set({ benefitPhotos: benefitPhotos.filter((u) => u !== url) })} className="absolute top-1.5 right-1.5 grid size-6 place-items-center rounded-full border border-border-strong bg-surface hover:bg-muted"><Icon name="x" className="size-3.5" /></button>
+                  <div key={url} className="relative size-28">
+                    {/* Round, as the store shows it. */}
+                    <img src={url} alt={`Benefits photo ${i + 1}`} className="size-full rounded-full border border-border bg-butter-100 object-cover" />
+                    <button type="button" aria-label={`Remove benefits photo ${i + 1}`} onClick={() => set({ benefitPhotos: benefitPhotos.filter((u) => u !== url) })} className="absolute top-0.5 right-0.5 grid size-6 place-items-center rounded-full border border-border-strong bg-surface hover:bg-muted"><Icon name="x" className="size-3.5" /></button>
                   </div>
                 ))}
                 {uploadingBenefit && <div className="grid size-28 place-items-center rounded-md bg-muted"><Spinner className="size-5 text-fg-tertiary" /></div>}
@@ -318,8 +318,7 @@ export function ProductForm({ product, costs }: { product: Product | null; costs
                   <button type="button" onClick={() => benefitInput.current?.click()} className="flex size-28 flex-col items-center justify-center gap-1 rounded-md border border-dashed border-border-brand bg-brand-subtle text-caption text-fg-brand transition-colors hover:bg-brand-soft focus-visible:outline-2 focus-visible:outline-brand"><Icon name="plus" />Add photo</button>
                 )}
               </div>
-              {benefits.length > 0 && benefitPhotos.length === 0 && !uploadingBenefit && <p className="text-caption text-fg-accent">No photo yet, so the store shows a plain tile in the placeholder colour where it would go.</p>}
-              <input ref={benefitInput} type="file" hidden accept="image/*" onChange={(e) => { const file = e.target.files?.[0]; e.target.value = ""; if (file) void addBenefitPhoto(file); }} />
+                            <input ref={benefitInput} type="file" hidden accept="image/*" onChange={(e) => { const file = e.target.files?.[0]; e.target.value = ""; if (file) void addBenefitPhoto(file); }} />
             </div>
           </ContentCard>
 

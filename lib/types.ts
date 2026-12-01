@@ -77,7 +77,7 @@ export interface Product {
    * saves, where its category's starter list stands in (lib/benefits.ts); empty shows no section.
    */
   benefits?: Benefit[];
-  /** Up to 2 photos for that section, best cut out on a clear background; empty uses the product's own photos. */
+  /** The photo in that section's circle (only the first is used); empty shows the category's drawing instead. */
   benefitPhotos?: string[];
   /** With sizes, true while any size is in stock. */
   inStock: boolean;
@@ -104,9 +104,10 @@ export interface Benefit {
   text: Text;
 }
 
-/** Four sit on each bend of the path, so eight make the two bends the design has. */
+/** Four sit either side of the section's circle, so eight fill both sides. */
 export const MAX_BENEFITS = 8;
-export const MAX_BENEFIT_PHOTOS = 2;
+/** The one photo in the circle; a list, as saves from the earlier design may hold two. */
+export const MAX_BENEFIT_PHOTOS = 1;
 
 export interface DeliveryZone {
   id: string;

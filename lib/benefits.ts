@@ -56,23 +56,18 @@ export const starterBenefits = (categoryId: string): Benefit[] => STARTER[catego
 export const benefitsOf = (product: Product): Benefit[] => product.benefits ?? starterBenefits(categoryOf(product)?.id ?? "");
 
 /**
- * The section's own photos, uploaded on its card: never the product's, which are shot for the gallery, not this. The
- * second bend reuses the first when there's only one; with none, each bend shows a plain tile in the product's colour.
+ * The photo in the middle of the section: the one uploaded on its card, never the product's, which are shot for the
+ * gallery. Without one, the category's drawing stands in (components/benefit-art.tsx).
  */
-export const benefitPhotosOf = (product: Product): string[] => (product.benefitPhotos ?? []).slice(0, 2);
+export const benefitPhotoOf = (product: Product): string | undefined => product.benefitPhotos?.[0];
 
 /**
- * The list split into the path's bends: up to four on one, more on two (the first takes the odd one). Each item
- * carries how far out it sits on its bend, 0 at the ends to 1 in the middle, so the badges trace a curve.
+ * The list split either side of the middle circle, the first side taking the odd one. Each item carries how far out
+ * it sits, 0 at the ends of its side to 1 in the middle, so the badges follow the circle's curve.
  */
-export function bends(list: Benefit[]): { benefit: Benefit; out: number }[][] {
-  const split = list.length > 4 ? [list.slice(0, Math.ceil(list.length / 2)), list.slice(Math.ceil(list.length / 2))] : [list];
-  return split
+export function sides(list: Benefit[]): { benefit: Benefit; out: number }[][] {
+  const half = Math.ceil(list.length / 2);
+  return [list.slice(0, half), list.slice(half)]
     .filter((part) => part.length)
-    .map((part) => {
-      const sine = part.map((_, i) => Math.sin((Math.PI * (i + 0.5)) / part.length));
-      const low = Math.min(...sine);
-      const span = Math.max(...sine) - low;
-      return part.map((benefit, i) => ({ benefit, out: span > 0.01 ? (sine[i]! - low) / span : 0 }));
-    });
+    .map((part) => part.map((benefit, i) => ({ benefit, out: part.length > 2 ? Math.sin((Math.PI * i) / (part.length - 1)) : 0 })));
 }
