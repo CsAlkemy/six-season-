@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 
 import { ListFilters } from "@/components/admin/controls";
 import { OrdersTable, RefreshParcelsButton } from "@/components/admin/orders-table";
+import { PrintNewSlips } from "@/components/admin/print-flow";
 import { FINAL_STAGES } from "@/lib/couriers/meta";
 import { DownloadButton, LinkButton, PageBody, PageHeader, Pagination, Tabs } from "@/components/admin/ui";
 import { loadAllOrders, loadSettings } from "@/lib/data";
@@ -50,13 +51,16 @@ export default async function OrdersPage({ searchParams }: PageProps<"/admin/ord
     return `/admin/orders${qs ? `?${qs}` : ""}`;
   };
   const count = (s: OrderStatus) => filtered.filter((o) => o.status === s).length;
+  const store = storeContact(settings.store);
+  // Orders being got ready whose slip hasn't been printed yet, oldest first: the next ones to pack.
+  const newSlips = everything.filter((o) => (o.status === "confirmed" || o.status === "packing") && !o.slipPrintedAt).reverse();
   const isFiltered = Boolean(q || pay || range !== "all");
 
   return (
     <PageBody>
       <PageHeader
         title="Orders"
-        actions={<>{everything.some((o) => o.shipment && o.status !== "cancelled" && !FINAL_STAGES.includes(o.shipment.stage)) && <RefreshParcelsButton />}<DownloadButton variant="outline" href={`/admin/orders/export${href({ page: undefined }).slice("/admin/orders".length)}`}>Export CSV</DownloadButton><LinkButton href="/admin/orders/new">+ Create order</LinkButton></>}
+        actions={<>{everything.some((o) => o.shipment && o.status !== "cancelled" && !FINAL_STAGES.includes(o.shipment.stage)) && <RefreshParcelsButton />}<PrintNewSlips orders={newSlips} store={store} /><DownloadButton variant="outline" href={`/admin/orders/export${href({ page: undefined }).slice("/admin/orders".length)}`}>Export CSV</DownloadButton><LinkButton href="/admin/orders/new">+ Create order</LinkButton></>}
       />
       <Tabs
         label="Order status"
@@ -73,7 +77,7 @@ export default async function OrdersPage({ searchParams }: PageProps<"/admin/ord
           { param: "range", label: "Date range", fallback: "all", options: [{ value: "all", label: "All time" }, { value: "7", label: "Last 7 days" }, { value: "30", label: "Last 30 days" }, { value: "90", label: "Last 90 days" }] },
         ]}
       />
-      <OrdersTable orders={rows.slice((page - 1) * PAGE, page * PAGE)} filtered={isFiltered || Boolean(status)} clearHref="/admin/orders" store={storeContact(settings.store)} />
+      <OrdersTable orders={rows.slice((page - 1) * PAGE, page * PAGE)} filtered={isFiltered || Boolean(status)} clearHref="/admin/orders" store={store} />
       {rows.length > 0 && <Pagination page={page} pageSize={PAGE} total={rows.length} href={(n) => href({ page: String(n) })} noun={["order", "orders"]} />}
     </PageBody>
   );

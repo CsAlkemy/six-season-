@@ -25,8 +25,8 @@ import { botOf, CHAT_ID, chatInfo, loadTelegramConfig, recentChats, saveTelegram
 import { readVault } from "@/lib/vault";
 import { MAX_TARGET_MARGIN, type ProductCosts } from "@/lib/costing";
 import { saveProductCosts } from "@/lib/product-costs";
-import { canCancel, NEXT_STEP, normalizeOrderNo, withStatus } from "@/lib/orders";
-import { createOrder } from "@/lib/place-order";
+import { canCancel, editBlock, NEXT_STEP, normalizeOrderNo, withStatus } from "@/lib/orders";
+import { createOrder, editOrder, type OrderChanges, type PlaceResult } from "@/lib/place-order";
 import { paymentIsCash } from "@/lib/payments";
 import { indexShipment, recordNews, syncShipment } from "@/lib/shipping";
 import { normalizePhone } from "@/lib/pricing";
@@ -197,8 +197,8 @@ export async function lookupCustomer(phone: string): Promise<{ name: string; add
   return { name: customer.name, address: customer.address, district: customer.district ?? "", orders: (await listCustomerOrders(normal).catch(() => [])).length };
 }
 
-export async function createAdminOrder(input: AdminOrderInput): Promise<{ ok: true; id: string; no: string; smsSent: boolean | null } | { ok: false; error: string }> {
-  await requireAdmin();
+/** What Create order and Edit order send, checked. Prices and totals are worked out where the order is saved. */
+function checkOrderInput(input: AdminOrderInput): { ok: true; fields: OrderChanges } | { ok: false; error: string } {
   const lang = input?.lang === "en" ? "en" : "bn";
   const name = String(input?.name ?? "").trim().slice(0, 80);
   const phone = normalizePhone(String(input?.phone ?? ""));
@@ -211,28 +211,44 @@ export async function createAdminOrder(input: AdminOrderInput): Promise<{ ok: tr
   if (input.lines.length > 30) return { ok: false, error: "That's too many lines for one order." };
   const discount = Number(input.discount ?? 0);
   if (!Number.isFinite(discount) || discount < 0) return { ok: false, error: "The discount has to be a positive amount." };
+  return {
+    ok: true,
+    fields: {
+      lang,
+      name,
+      phone,
+      address,
+      note: String(input.note ?? "").trim().slice(0, 300),
+      district: input.district,
+      zoneId: String(input.zoneId ?? ""),
+      methodId: String(input.methodId ?? ""),
+      trxId: String(input.trxId ?? "").trim().toUpperCase().slice(0, 40),
+      lines: input.lines.map((l) => ({ id: String(l.id), variant: l.variant ? String(l.variant) : undefined, qty: Number(l.qty) })),
+      adminNote: String(input.adminNote ?? "").trim().slice(0, 1000),
+      discount: Math.round(discount),
+    },
+  };
+}
 
-  const result = await createOrder({
-    lang,
-    name,
-    phone,
-    // The team spoke to the customer, so the number counts as theirs.
-    verified: true,
-    address,
-    note: String(input.note ?? "").trim().slice(0, 300),
-    district: input.district,
-    zoneId: String(input.zoneId ?? ""),
-    methodId: String(input.methodId ?? ""),
-    trxId: String(input.trxId ?? "").trim().toUpperCase().slice(0, 40),
-    lines: input.lines.map((l) => ({ id: String(l.id), variant: l.variant ? String(l.variant) : undefined, qty: Number(l.qty) })),
-    admin: { startConfirmed: Boolean(input.startConfirmed), adminNote: String(input.adminNote ?? "").trim().slice(0, 1000), discount: Math.round(discount) },
-  });
-  if (!result.ok) {
-    if (result.detail === "cart") return { ok: false, error: "A product is sold out or doesn't have that many left. Check the quantities." };
-    if (result.detail === "discount") return { ok: false, error: "The discount is more than the products cost." };
-    if (result.detail === "payment") return { ok: false, error: "That payment method isn't available for this order. Check it's switched on and the total is within its limit." };
-    return { ok: false, error: "Pick a delivery zone and a payment method." };
-  }
+/** Why an order couldn't be saved, in the team's words. */
+function placeError(result: Extract<PlaceResult, { ok: false }>): string {
+  if (result.detail === "cart") return "A product is sold out or doesn't have that many left. Check the quantities.";
+  if (result.detail === "discount") return "The discount is more than the products cost.";
+  if (result.detail === "payment") return "That payment method isn't available for this order. Check it's switched on and the total is within its limit.";
+  if (result.error === "generic" && !result.detail) return "Couldn't save the order. Try again.";
+  return "Pick a delivery zone and a payment method.";
+}
+
+export async function createAdminOrder(input: AdminOrderInput): Promise<{ ok: true; id: string; no: string; smsSent: boolean | null } | { ok: false; error: string }> {
+  await requireAdmin();
+  const checked = checkOrderInput(input);
+  if (!checked.ok) return checked;
+  const { adminNote, discount, ...fields } = checked.fields;
+  const { lang, phone } = fields;
+
+  // The team spoke to the customer, so the number counts as theirs.
+  const result = await createOrder({ ...fields, verified: true, admin: { startConfirmed: Boolean(input.startConfirmed), adminNote, discount } });
+  if (!result.ok) return { ok: false, error: placeError(result) };
 
   const { order } = result;
   let smsSent: boolean | null = null;
@@ -242,6 +258,62 @@ export async function createAdminOrder(input: AdminOrderInput): Promise<{ ok: tr
   }
   revalidatePath("/admin", "layout");
   return { ok: true, id: order.id, no: order.no, smsSent };
+}
+
+/**
+ * Saves the team's changes to an order that hasn't shipped: customer, lines, delivery, payment, discount, note.
+ * Lines already on it keep their price; stock moves by the difference (lib/place-order.ts editOrder).
+ */
+export async function updateAdminOrder(id: string, input: AdminOrderInput): Promise<{ ok: true; changed: boolean } | { ok: false; error: string }> {
+  await requireAdmin();
+  const checked = checkOrderInput(input);
+  if (!checked.ok) return checked;
+  const order = await loadOrder(String(id));
+  if (!order) return { ok: false, error: "Order not found." };
+  const blocked = editBlock(order);
+  if (blocked) return { ok: false, error: `It can't be edited now. ${blocked}` };
+  if (order.bookingSince && Date.now() - Date.parse(order.bookingSince) < 120_000) return { ok: false, error: "A courier booking for it is under way. Try again in a minute." };
+  const result = await editOrder(order, checked.fields);
+  if (!result.ok) return { ok: false, error: placeError(result) };
+  revalidatePath("/admin", "layout");
+  return { ok: true, changed: result.order !== order };
+}
+
+/** Notes that these orders' packing slips were printed, so the list can show which still need one. */
+export async function markSlipsPrinted(ids: string[]): Promise<Saved> {
+  await requireAdmin();
+  const at = new Date().toISOString();
+  const list = (Array.isArray(ids) ? ids : []).slice(0, 300).map(String);
+  try {
+    for (let i = 0; i < list.length; i += 10) {
+      await Promise.all(list.slice(i, i + 10).map(async (id) => {
+        const order = await loadOrder(id);
+        if (order) await saveOrder({ ...order, slipPrintedAt: at });
+      }));
+    }
+  } catch (error) {
+    return failed(error);
+  }
+  revalidatePath("/admin", "layout");
+  return { ok: true };
+}
+
+/** Confirmed orders on to Packing, once their slips are printed. Any that moved meanwhile are left where they are. */
+export async function startPacking(ids: string[]): Promise<{ ok: true; moved: number } | { ok: false; error: string }> {
+  await requireAdmin();
+  let moved = 0;
+  try {
+    for (const id of (Array.isArray(ids) ? ids : []).slice(0, 300)) {
+      const order = await loadOrder(String(id));
+      if (order?.status !== "confirmed") continue;
+      await saveOrder(withStatus(order, "packing"));
+      moved++;
+    }
+  } catch (error) {
+    return { ok: false, error: error instanceof Error ? error.message : "Couldn't save." };
+  }
+  revalidatePath("/admin", "layout");
+  return { ok: true, moved };
 }
 
 /* Products */

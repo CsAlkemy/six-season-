@@ -1035,11 +1035,12 @@ dialog.adm-dialog::backdrop {
 }
 
 /*
- * Printing invoices and packing slips (components/admin/print-docs.tsx): while their sheets are portalled into <body>,
- * they're all that prints, whatever scroll boxes the page sits in. Without them a page prints as it is.
+ * Printing invoices and packing slips (components/print-docs.tsx), in the admin and on the customer's invoice page:
+ * while their sheets are portalled into <body>, they're all that prints, whatever scroll boxes the page sits in.
+ * Without them a page prints as it is.
  */
 @media print {
-  [data-admin] body:has(> [data-print-root]) > *:not([data-print-root]) {
+  body:has(> [data-print-root]) > *:not([data-print-root]) {
     display: none !important;
   }
 }

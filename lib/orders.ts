@@ -1,4 +1,4 @@
-import { FAILED_STAGES } from "./couriers/meta";
+import { COURIER_NAME, FAILED_STAGES, isActive } from "./couriers/meta";
 import { paymentIsCash } from "./payments";
 import type { Order, OrderEvent, OrderStatus } from "./types";
 
@@ -47,6 +47,17 @@ export const NEXT_STEP: Partial<Record<OrderStatus, { to: OrderStatus; label: st
  */
 export const canCancel = (order: Pick<Order, "status" | "shipment">) =>
   order.status === "new" || order.status === "confirmed" || order.status === "packing" || (order.status === "shipped" && Boolean(order.shipment && FAILED_STAGES.includes(order.shipment.stage)));
+
+/**
+ * Why the team can't edit an order any more, or null while it can: until it ships, and while no courier parcel is
+ * booked for it (the courier already has its address and cash to collect).
+ */
+export function editBlock(order: Pick<Order, "status" | "shipment">): string | null {
+  if (order.status === "cancelled") return "It's cancelled.";
+  if (order.status === "shipped" || order.status === "delivered") return "It has already left with the courier.";
+  if (isActive(order.shipment)) return `Its ${COURIER_NAME[order.shipment.courier].en} parcel is booked. Cancel the parcel first, then edit the order.`;
+  return null;
+}
 
 /** What happened so far; orders from before the timeline get their placing and current stage. */
 export function historyOf(order: Order): OrderEvent[] {

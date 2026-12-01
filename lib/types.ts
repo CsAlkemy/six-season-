@@ -300,6 +300,12 @@ export interface Shipment {
   events?: { at: string; status: string; note?: string }[];
 }
 
+/** One edit of an order by the team: when, and what changed, in words. */
+export interface OrderEdit {
+  at: string;
+  changes: string;
+}
+
 export interface Order {
   /** Blob key; sorts newest first. */
   id: string;
@@ -326,6 +332,10 @@ export interface Order {
   history?: OrderEvent[];
   /** For the team only; the customer never sees it. */
   adminNote?: string;
+  /** When its packing slip was last printed from the admin. */
+  slipPrintedAt?: string;
+  /** Changes the team made after it was placed, oldest first (at most 20). */
+  edits?: OrderEdit[];
   /** True once the order's units came off stock, so cancelling knows to put them back. */
   stockTaken?: boolean;
   /** The parcel with a courier, once booked or linked. */

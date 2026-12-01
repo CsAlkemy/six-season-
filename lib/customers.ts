@@ -210,7 +210,8 @@ export async function listCustomerOrders(phone: string): Promise<Order[]> {
 const DEVICE_COOKIE = "mt_orders";
 const DEVICE_DAYS = 180;
 const DEVICE_MAX = 20;
-const ORDER_ID = /^\d{13}-MT-\d{6}-\d{4}-[\da-f-]{12}$/;
+/** An order's Blob key, as newOrderIds makes them: anything else isn't one, and isn't looked up. */
+export const ORDER_ID = /^\d{13}-MT-\d{6}-\d{4}-[\da-f-]{12}$/;
 
 async function deviceOrderIds(): Promise<string[]> {
   const parts = (await cookies()).get(DEVICE_COOKIE)?.value?.split(".") ?? [];

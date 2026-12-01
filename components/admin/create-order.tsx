@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useMemo, useState, useTransition } from "react";
 
-import { createAdminOrder, lookupCustomer } from "@/app/admin/actions";
+import { createAdminOrder, lookupCustomer, updateAdminOrder } from "@/app/admin/actions";
 import { DistrictPicker } from "@/components/district-picker";
 import { districtName, guessDistrict, isDistrict, zonesFor } from "@/lib/districts";
 import { taka } from "@/lib/i18n";
@@ -29,9 +29,11 @@ export interface ProductOption {
   inStock: boolean;
   image: string | null;
   active: boolean;
+  /** On the order being edited but since deleted from the catalogue: it can stay or shrink, not be added again. */
+  gone?: boolean;
 }
 
-interface Draft {
+export interface Draft {
   lang: "bn" | "en";
   phone: string;
   name: string;
@@ -41,7 +43,8 @@ interface Draft {
   district: string;
   /** Picked by hand, so the address stops suggesting one. */
   districtPicked?: boolean;
-  lines: { key: string; qty: number }[];
+  /** `price` is the one an edited order's line was sold at; new lines take the option's. */
+  lines: { key: string; qty: number; price?: number }[];
   zoneId: string;
   methodId: string;
   trxId: string;
@@ -55,17 +58,31 @@ interface Draft {
 
 type DiscountUnit = "taka" | "percent";
 
+/** An order opened for editing: the form starts from it, and saves back to it. */
+export interface OrderEdit {
+  id: string;
+  no: string;
+  /** Its total before this edit, to compare. */
+  total: number;
+  draft: Pick<Draft, "lang" | "phone" | "name" | "address" | "note" | "district" | "lines" | "zoneId" | "methodId" | "trxId" | "adminNote" | "discount" | "discountIn">;
+  /** Units of each line (by option key) the order already holds off the shelf: it may keep them, however low stock is. */
+  held: Record<string, number>;
+}
+
 const DRAFT_KEY = "mt-admin-order-draft";
 const blankDraft = (zones: DeliveryZone[], methods: PaymentMethod[]): Draft => ({
   lang: "en", phone: "", name: "", address: "", note: "", district: "", lines: [], zoneId: zones.length === 1 ? zones[0]!.id : "", methodId: methods.find((m) => m.enabled)?.id ?? "cod", trxId: "", adminNote: "", startConfirmed: true, sendSms: true, discount: "", discountIn: "taka",
 });
-const maxFor = (o: ProductOption) => Math.min(99, o.stock ?? 99);
 const PICKER = { search: "Search or pick the district", empty: "No match", dhaka: "Dhaka", others: "Other districts" };
 
-/** Figma-style Create order: customer, items, delivery and payment on the left; the totals and Create order on the right. */
-export function CreateOrder({ options, zones, methods, sms, phone = "" }: { options: ProductOption[]; zones: DeliveryZone[]; methods: PaymentMethod[]; /** SMS is set up, so a confirmation text can go out. */ sms: boolean; /** From a customer's page: their number, which fills in the rest. */ phone?: string }) {
+/**
+ * Figma-style Create order: customer, items, delivery and payment on the left; the totals and Create order on the
+ * right. With `edit`, the same form edits an order that hasn't shipped, and saves back to it.
+ */
+export function CreateOrder({ options, zones, methods, sms, phone = "", edit }: { options: ProductOption[]; zones: DeliveryZone[]; methods: PaymentMethod[]; /** SMS is set up, so a confirmation text can go out. */ sms: boolean; /** From a customer's page: their number, which fills in the rest. */ phone?: string; edit?: OrderEdit }) {
   const router = useRouter();
-  const [draft, setDraft] = useState(() => ({ ...blankDraft(zones, methods), phone }));
+  const initial = useMemo<Draft>(() => (edit ? { ...blankDraft(zones, methods), ...edit.draft, districtPicked: true } : { ...blankDraft(zones, methods), phone }), [edit, zones, methods, phone]);
+  const [draft, setDraft] = useState(initial);
   const [attempted, setAttempted] = useState(false);
   const [picking, setPicking] = useState(false);
   const [returning, setReturning] = useState<{ orders: number } | null>(null);
@@ -83,9 +100,12 @@ export function CreateOrder({ options, zones, methods, sms, phone = "" }: { opti
       return guess && guess !== d.district ? forDistrict({ ...d, address }, guess) : { ...d, address };
     });
   const byKey = useMemo(() => new Map(options.map((o) => [o.key, o])), [options]);
+  // Most of a size there is to sell: what's on the shelf, and on an edited order what it already holds.
+  const maxFor = (o: ProductOption) => Math.min(99, o.stock === null ? 99 : o.stock + (edit?.held[o.key] ?? 0));
 
   // A saved draft comes back when the page opens again; opened for a customer, only if the draft was theirs (or nobody's yet).
   useEffect(() => {
+    if (edit) return;
     try {
       const raw = localStorage.getItem(DRAFT_KEY);
       if (!raw) return;
@@ -95,10 +115,13 @@ export function CreateOrder({ options, zones, methods, sms, phone = "" }: { opti
       setDraft({ ...blankDraft(zones, methods), ...saved, ...(phone && { phone }), lines: (saved.lines ?? []).filter((l) => byKey.has(l.key)) });
       toast.info("Your saved draft is back");
     } catch {}
-  }, [byKey, zones, methods, phone]);
+  }, [byKey, zones, methods, phone, edit]);
 
-  const lines = draft.lines.flatMap((l) => (byKey.get(l.key) ? [{ ...l, option: byKey.get(l.key)! }] : []));
-  const subtotal = lines.reduce((sum, l) => sum + l.option.price * l.qty, 0);
+  const lines = draft.lines.flatMap((l) => {
+    const option = byKey.get(l.key);
+    return option ? [{ ...l, option, price: l.price ?? option.price }] : [];
+  });
+  const subtotal = lines.reduce((sum, l) => sum + l.price * l.qty, 0);
   const zone = zones.find((z) => z.id === draft.zoneId);
   const serving = isDistrict(draft.district) ? zonesFor(zones, draft.district) : [];
   const fee = zone && lines.length ? deliveryFee(zone, subtotal) : 0;
@@ -107,17 +130,18 @@ export function CreateOrder({ options, zones, methods, sms, phone = "" }: { opti
   const discountProblem = !Number.isFinite(typed) ? "Enter a number, like 50." : draft.discountIn === "percent" ? typed > 100 && "It can't be more than 100%." : typed > subtotal && `It's more than the products cost (${taka(subtotal, "en")}).`;
   const discount = discountProblem ? 0 : Math.round(draft.discountIn === "percent" ? (subtotal * typed) / 100 : typed);
   const total = subtotal - discount + fee;
-  const available = methods.filter((m) => methodAvailable(m, total));
+  // An edited order can keep its own method even if it has since been switched off.
+  const available = methods.filter((m) => methodAvailable(m, total) || m.id === edit?.draft.methodId);
   const method = available.find((m) => m.id === draft.methodId) ?? available[0];
   useEffect(() => {
     if (method && method.id !== draft.methodId) set({ methodId: method.id });
   }, [method, draft.methodId]);
 
-  // Typing a known customer's number fills in their name and address.
+  // Typing a known customer's number fills in their name and address (on an edited order, only a new number).
   const normal = normalizePhone(draft.phone);
   useEffect(() => {
     setReturning(null);
-    if (!normal) return;
+    if (!normal || (edit && normal === normalizePhone(edit.draft.phone))) return;
     let live = true;
     lookupCustomer(normal).then((found) => {
       if (!live || !found) return;
@@ -160,8 +184,8 @@ export function CreateOrder({ options, zones, methods, sms, phone = "" }: { opti
     }
   };
   const startOver = () => {
-    try { localStorage.removeItem(DRAFT_KEY); } catch {}
-    setDraft(blankDraft(zones, methods));
+    if (!edit) try { localStorage.removeItem(DRAFT_KEY); } catch {}
+    setDraft(edit ? initial : blankDraft(zones, methods));
     setAttempted(false);
     setDiscountOpen(false);
   };
@@ -169,12 +193,20 @@ export function CreateOrder({ options, zones, methods, sms, phone = "" }: { opti
   const submit = () => {
     setAttempted(true);
     if (Object.values(errors).some(Boolean)) return toast.error("Check the highlighted fields");
+    const input = {
+      lang: draft.lang, name: draft.name, phone: draft.phone, address: draft.address, note: draft.note, district: draft.district, zoneId: draft.zoneId, methodId: method!.id,
+      trxId: draft.trxId, lines: lines.map((l) => ({ id: l.option.productId, variant: l.option.variantId, qty: l.qty })),
+      adminNote: draft.adminNote, startConfirmed: draft.startConfirmed, sendSms: sms && draft.sendSms, discount,
+    };
     start(async () => {
-      const r = await createAdminOrder({
-        lang: draft.lang, name: draft.name, phone: draft.phone, address: draft.address, note: draft.note, district: draft.district, zoneId: draft.zoneId, methodId: method!.id,
-        trxId: draft.trxId, lines: lines.map((l) => ({ id: l.option.productId, variant: l.option.variantId, qty: l.qty })),
-        adminNote: draft.adminNote, startConfirmed: draft.startConfirmed, sendSms: sms && draft.sendSms, discount,
-      });
+      if (edit) {
+        const r = await updateAdminOrder(edit.id, input);
+        if (!r.ok) return toast.error(r.error);
+        toast[r.changed ? "success" : "info"](r.changed ? `Order #${edit.no} saved` : "Nothing changed");
+        router.push(`/admin/orders/${edit.id}`);
+        return;
+      }
+      const r = await createAdminOrder(input);
       if (!r.ok) return toast.error(r.error);
       try { localStorage.removeItem(DRAFT_KEY); } catch {}
       toast.success(`Order #${r.no} created`);
@@ -184,21 +216,38 @@ export function CreateOrder({ options, zones, methods, sms, phone = "" }: { opti
   };
 
   const empty = draft.lines.length === 0 && !draft.phone && !draft.name && !draft.address;
+  // On an edited order "Start over" undoes the changes, so it shows once there are some.
+  const untouched = edit ? JSON.stringify(draft) === JSON.stringify(initial) : empty;
+  const save = edit ? "Save changes" : "Create order";
 
   return (
     <PageBody>
-      <PageHeader
-        crumbs={[{ label: "Orders", href: "/admin/orders" }, { label: "Create" }]}
-        title="Create order"
-        description="For phone, WhatsApp and walk-in customers."
-        actions={
-          <>
-            <Button variant="outline" onClick={() => router.push("/admin/orders")}>Cancel</Button>
-            <Button variant="outline" disabled={empty} onClick={saveDraft}>Save draft</Button>
-            <Button loading={pending} onClick={submit}>Create order</Button>
-          </>
-        }
-      />
+      {edit ? (
+        <PageHeader
+          crumbs={[{ label: "Orders", href: "/admin/orders" }, { label: `#${edit.no}`, href: `/admin/orders/${edit.id}` }, { label: "Edit" }]}
+          title={`Edit order #${edit.no}`}
+          description="Lines already on the order keep the price it was placed at; new ones take today's. Stock moves by the difference."
+          actions={
+            <>
+              <Button variant="outline" onClick={() => router.push(`/admin/orders/${edit.id}`)}>Cancel</Button>
+              <Button loading={pending} onClick={submit}>{save}</Button>
+            </>
+          }
+        />
+      ) : (
+        <PageHeader
+          crumbs={[{ label: "Orders", href: "/admin/orders" }, { label: "Create" }]}
+          title="Create order"
+          description="For phone, WhatsApp and walk-in customers."
+          actions={
+            <>
+              <Button variant="outline" onClick={() => router.push("/admin/orders")}>Cancel</Button>
+              <Button variant="outline" disabled={empty} onClick={saveDraft}>Save draft</Button>
+              <Button loading={pending} onClick={submit}>{save}</Button>
+            </>
+          }
+        />
+      )}
 
       <div className="flex items-start gap-4 max-lg:flex-col">
         <div className="flex min-w-0 flex-1 flex-col gap-4 max-lg:w-full">
@@ -239,15 +288,19 @@ export function CreateOrder({ options, zones, methods, sms, phone = "" }: { opti
                         {l.option.image ? <img src={l.option.image} alt="" className="size-11 shrink-0 rounded-sm object-cover" /> : <span className="size-11 shrink-0 rounded-sm bg-muted" />}
                         <div className="min-w-0">
                           <p className="line-clamp-2 text-label-md">{l.option.name}</p>
-                          <p className="text-caption text-fg-secondary">{l.option.size}{l.option.stock !== null && ` · ${l.option.stock} in stock`}</p>
+                          <p className="text-caption text-fg-secondary">{l.option.size}{l.option.gone ? " · no longer in the shop" : l.option.stock !== null && ` · ${l.option.stock} in stock`}</p>
                         </div>
                       </div>
                     </Td>
                     <Td>
                       <input type="number" min={1} max={maxFor(l.option)} value={l.qty} aria-label={`Quantity of ${l.option.name}, ${l.option.size}`} onChange={(e) => { const qty = Math.round(Number(e.target.value)); if (Number.isFinite(qty)) set({ lines: draft.lines.map((x, j) => (j === i ? { ...x, qty: Math.min(Math.max(qty, 1), maxFor(l.option)) } : x)) }); }} className="h-10 w-full rounded-md border border-border-strong bg-surface px-3 text-label-md outline-none focus-visible:border-brand focus-visible:ring-3 focus-visible:ring-brand-soft" />
                     </Td>
-                    <Td>{taka(l.option.price, "en")}</Td>
-                    <Td>{taka(l.option.price * l.qty, "en")}</Td>
+                    <Td>
+                      {taka(l.price, "en")}
+                      {/* An edited order's line keeps the price it was sold at; say when the shop's has moved since. */}
+                      {l.price !== l.option.price && !l.option.gone && <span className="block text-caption text-fg-tertiary">Now {taka(l.option.price, "en")}</span>}
+                    </Td>
+                    <Td>{taka(l.price * l.qty, "en")}</Td>
                     <Td><button type="button" aria-label={`Remove ${l.option.name}, ${l.option.size}`} onClick={() => set({ lines: draft.lines.filter((_, j) => j !== i) })} className="grid size-8 place-items-center rounded-full text-fg-secondary hover:bg-error-soft hover:text-fg-error"><Icon name="x" /></button></Td>
                   </tr>
                 ))}
@@ -295,6 +348,7 @@ export function CreateOrder({ options, zones, methods, sms, phone = "" }: { opti
               {discount > 0 && <Row label={draft.discountIn === "percent" ? `Discount · ${typed}%` : "Discount"} value={`−${taka(discount, "en")}`} />}
               <Row label={`Delivery${zone ? ` · ${zone.name.en}` : ""}`} value={!zone || lines.length === 0 ? "—" : fee ? taka(fee, "en") : "Free"} />
               <div className="flex justify-between gap-4 text-h4 text-fg-primary"><dt>Total</dt><dd>{taka(total, "en")}</dd></div>
+              {edit && edit.total !== total && <p className="-mt-3 text-right text-caption text-fg-secondary">Was {taka(edit.total, "en")}</p>}
             </dl>
             {discountOpen || draft.discount !== "" ? (
               <DiscountField
@@ -309,15 +363,15 @@ export function CreateOrder({ options, zones, methods, sms, phone = "" }: { opti
             ) : (
               <Button variant="link" size="inline" className="self-start" onClick={() => setDiscountOpen(true)}>+ Add a discount</Button>
             )}
-            <Button className="w-full" loading={pending} onClick={submit}>Create order</Button>
-            <SwitchRow label="Start as confirmed" description="You've already agreed it with the customer" checked={draft.startConfirmed} onCheckedChange={(startConfirmed) => set({ startConfirmed })} />
-            {sms && <SwitchRow label="Send confirmation SMS" checked={draft.sendSms} onCheckedChange={(sendSms) => set({ sendSms })} />}
+            <Button className="w-full" loading={pending} onClick={submit}>{save}</Button>
+            {!edit && <SwitchRow label="Start as confirmed" description="You've already agreed it with the customer" checked={draft.startConfirmed} onCheckedChange={(startConfirmed) => set({ startConfirmed })} />}
+            {!edit && sms && <SwitchRow label="Send confirmation SMS" checked={draft.sendSms} onCheckedChange={(sendSms) => set({ sendSms })} />}
           </ContentCard>
-          {!empty && <Button variant="link" size="inline" className="self-center text-fg-secondary" onClick={startOver}>Start over</Button>}
+          {!untouched && <Button variant="link" size="inline" className="self-center text-fg-secondary" onClick={startOver}>{edit ? "Undo changes" : "Start over"}</Button>}
         </div>
       </div>
 
-      <ProductPicker open={picking} onOpenChange={setPicking} options={options} inCart={draft.lines.map((l) => l.key)} onAdd={(o) => { addOption(o); }} />
+      <ProductPicker open={picking} onOpenChange={setPicking} options={options.filter((o) => !o.gone)} inCart={draft.lines.map((l) => l.key)} onAdd={(o) => { addOption(o); }} />
     </PageBody>
   );
 }

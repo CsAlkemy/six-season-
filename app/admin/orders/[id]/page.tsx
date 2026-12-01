@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
-import { OrderActionsCard, OrderHeaderActions, OrderNoteCard } from "@/components/admin/order-actions";
+import { InvoiceShareCard, OrderActionsCard, OrderHeaderActions, OrderNoteCard } from "@/components/admin/order-actions";
 import { ShipmentCard } from "@/components/admin/shipment-card";
 import { canCancelByApi, connected, loadAccounts, needsPlace, placeRequired } from "@/lib/couriers";
 import { Avatar, buttonClass, ContentCard, Icon, Labelled, LinkButton, OrderPill, PageBody, PageHeader, StatusPill } from "@/components/admin/ui";
@@ -11,9 +11,9 @@ import { districtName } from "@/lib/districts";
 import { loadOrder, loadProducts, loadSettings } from "@/lib/data";
 import { taka } from "@/lib/i18n";
 import { paymentIsCash, paymentName } from "@/lib/payments";
-import { dhakaTime, historyOf, paymentState, STATUS_LABEL } from "@/lib/orders";
+import { dhakaTime, editBlock, historyOf, paymentState, STATUS_LABEL } from "@/lib/orders";
 import { reviewRequest } from "@/lib/review-request";
-import { storeContact } from "@/lib/site";
+import { absolute, storeContact } from "@/lib/site";
 import { ORDER_STATUSES } from "@/lib/types";
 
 const FLOW = ORDER_STATUSES.filter((s) => s !== "cancelled");
@@ -63,13 +63,24 @@ export default async function OrderPage({ params }: PageProps<"/admin/orders/[id
         <PageHeader
           crumbs={[{ label: "Orders", href: "/admin/orders" }, { label: `#${order.no}` }]}
           title={`Order #${order.no}`}
-          description={[`Placed ${dhakaTime(order.createdAt)}`, order.source === "admin" ? "Created by the team" : order.lang === "bn" ? "Bangla store" : "English store", PAY_NOTE(order)].join(" · ")}
+          description={[`Placed ${dhakaTime(order.createdAt)}`, order.source === "admin" ? "Created by the team" : order.lang === "bn" ? "Bangla store" : "English store", PAY_NOTE(order), order.slipPrintedAt && `Slip printed ${dhakaTime(order.slipPrintedAt)}`].filter(Boolean).join(" · ")}
           actions={<OrderHeaderActions order={order} store={storeContact(settings.store)} />}
         />
 
         <div className="flex items-start gap-4 max-lg:flex-col">
           <div className="flex min-w-0 flex-1 flex-col gap-4 max-lg:w-full">
-            <ContentCard title="Items" flush className="pb-2" action={<span className="pr-6"><OrderPill status={order.status} /></span>}>
+            <ContentCard
+              title="Items"
+              flush
+              className="pb-2"
+              action={
+                <span className="flex items-center gap-3 pr-6">
+                  {/* Until it ships and while no parcel is booked; the edit page says why when it can't. */}
+                  {!editBlock(order) && <LinkButton variant="outline" size="sm" href={`/admin/orders/${order.id}/edit`}><Icon name="pencil" className="size-4" />Edit</LinkButton>}
+                  <OrderPill status={order.status} />
+                </span>
+              }
+            >
               <ul className="border-t border-border">
                 {order.items.map((item, i) => (
                   <li key={`${item.productId}:${item.variantId ?? i}`} className="flex items-center justify-between gap-4 border-b border-border px-6 py-3 last:border-b-0">
@@ -110,6 +121,22 @@ export default async function OrderPage({ params }: PageProps<"/admin/orders/[id
                   </li>
                 )}
               </ol>
+              {order.edits?.length ? (
+                <div className="flex flex-col gap-4 border-t border-border pt-4">
+                  <p className="text-label-md text-fg-primary">Changes</p>
+                  <ol className="flex flex-col gap-4">
+                    {[...order.edits].reverse().map((edit) => (
+                      <li key={edit.at} className="flex items-start gap-3">
+                        <span className="grid size-6 shrink-0 place-items-center rounded-full bg-muted text-fg-secondary"><Icon name="pencil" className="size-3.5" /></span>
+                        <div className="flex min-w-0 flex-col">
+                          <p className="text-body-sm text-fg-primary">{edit.changes}</p>
+                          <p className="text-caption text-fg-secondary">Edited {dhakaTime(edit.at)}</p>
+                        </div>
+                      </li>
+                    ))}
+                  </ol>
+                </div>
+              ) : null}
             </ContentCard>
           </div>
 
@@ -145,6 +172,7 @@ export default async function OrderPage({ params }: PageProps<"/admin/orders/[id
               </dl>
             </ContentCard>
 
+            <InvoiceShareCard order={order} url={absolute(`/invoice/${order.id}`)} />
             <ShipmentCard order={order} couriers={couriers} defaults={accounts?.defaults ?? { courier: "", weightKg: 0.5 }} />
             {review && (
               <ContentCard title="Ask for a review" subtitle="Delivered. A WhatsApp message with a link to review each product.">

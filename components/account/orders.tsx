@@ -73,6 +73,7 @@ export function OrderDetail({ order, lang, d, back }: { order: Order; lang: Lang
       <div className="mt-4 mb-8 flex flex-wrap items-center gap-3">
         <h1 className="text-h2">{order.no}</h1>
         <StatusBadge status={order.status} d={d} />
+        <Link href={`/invoice/${order.id}`} className="btn-secondary ml-auto h-10 px-4 text-label-md">{d.invoice}</Link>
         <span className="w-full text-fg-tertiary">{date(order.createdAt, lang)}</span>
       </div>
 

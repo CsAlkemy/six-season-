@@ -1,10 +1,11 @@
 import type { Metadata } from "next";
 
-import { CreateOrder, type ProductOption } from "@/components/admin/create-order";
+import { CreateOrder } from "@/components/admin/create-order";
 import { loadProducts, loadSettings } from "@/lib/data";
 import { normalizePhone } from "@/lib/pricing";
 import { smsEnabled } from "@/lib/sms";
-import { variantsOf } from "@/lib/variants";
+
+import { productOptions } from "../product-options";
 
 export const metadata: Metadata = { title: "Create order" };
 
@@ -13,8 +14,5 @@ export default async function NewOrderPage({ searchParams }: PageProps<"/admin/o
   const { phone: asked } = (await searchParams) as { phone?: string };
   const phone = asked ? (normalizePhone(asked) ?? "") : "";
   const [products, settings] = await Promise.all([loadProducts(), loadSettings()]);
-  const options: ProductOption[] = products.flatMap((p) =>
-    variantsOf(p).map((v) => ({ key: `${p.id}:${v.id}`, productId: p.id, variantId: v.id, name: p.name.en, nameBn: p.name.bn, size: v.label.en, price: v.price, stock: v.stock ?? null, inStock: v.inStock, image: p.image, active: p.active })),
-  );
-  return <CreateOrder options={options} zones={settings.delivery.zones.filter((z) => z.active)} methods={settings.payments.methods} sms={smsEnabled()} phone={phone} />;
+  return <CreateOrder options={productOptions(products)} zones={settings.delivery.zones.filter((z) => z.active)} methods={settings.payments.methods} sms={smsEnabled()} phone={phone} />;
 }
