@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { t, taka } from "@/lib/i18n";
 import { storeFacts } from "@/lib/store-facts";
 import type { Lang, Settings } from "@/lib/types";
+import { pathIn } from "@/lib/paths";
 
 import { CashIcon, PhoneIcon, PlusIcon, ShieldIcon } from "../icons";
 import { FaqAccordion } from "./faq-accordion";
@@ -58,7 +59,7 @@ function items(lang: Lang, settings: Settings): Item[] {
       question: d.faqConfirmQ,
       answer: (
         <p>
-          {d.faqConfirmA} <Link href={`/track`}>{d.trackOrder}</Link>
+          {d.faqConfirmA} <Link href={pathIn(lang, `/track`)}>{d.trackOrder}</Link>
         </p>
       ),
     },
@@ -68,7 +69,7 @@ function items(lang: Lang, settings: Settings): Item[] {
       answer: (
         <p>
           {d.faqProblemA} {days > 0 && d.faqProblemDays.replace("{n}", days.toLocaleString(lang === "bn" ? "bn-BD" : "en"))}{" "}
-          <Link href={`/returns`}>{d.readReturns}</Link>
+          <Link href={pathIn(lang, `/returns`)}>{d.readReturns}</Link>
         </p>
       ),
     },

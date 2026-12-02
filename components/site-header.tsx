@@ -5,8 +5,10 @@ import { getProducts } from "@/lib/data";
 import { t } from "@/lib/i18n";
 import { searchItems } from "@/lib/shop";
 import type { Lang } from "@/lib/types";
+import { pathIn } from "@/lib/paths";
 
 import { CartButton } from "./cart-button";
+import { LangSwitch } from "./lang-switch";
 import { UserIcon } from "./icons";
 import { SeasonPicker } from "./season-picker";
 import { SiteSearch } from "./site-search";
@@ -21,7 +23,7 @@ export async function SiteHeader({ lang }: { lang: Lang }) {
   return (
     <header className="season-header sticky top-0 z-30 border-b">
       <div className="container-page flex h-18 items-center justify-between gap-4 lg:h-22">
-        <Link href={"/"} aria-label="Matir Taan">
+        <Link href={pathIn(lang, "/")} aria-label="Matir Taan">
           <img
             src="/logo.svg"
             alt="Matir Taan"
@@ -51,13 +53,14 @@ export async function SiteHeader({ lang }: { lang: Lang }) {
           />
           <SeasonPicker labels={{ season: d.season, auto: d.seasonAuto, today: d.today, animation: d.animation }} />
           <Link
-            href={`/account`}
+            href={pathIn(lang, `/account`)}
             aria-label={d.account}
             className="grid size-12 place-items-center rounded-full transition-colors hover:bg-muted hover:text-fg-brand"
           >
             <UserIcon className="size-6" />
           </Link>
-          <CartButton href={`/cart`} label={d.cart} />
+          <CartButton href={pathIn(lang, `/cart`)} label={d.cart} />
+          <LangSwitch lang={lang} />
         </nav>
       </div>
     </header>

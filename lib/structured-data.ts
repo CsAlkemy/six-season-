@@ -10,6 +10,7 @@ import type { RatingSummary } from "./reviews";
 import { absolute, homeSeo, intlPhone, SITE_URL } from "./site";
 import { type Lang, type Product, type Review, type Settings, SOCIALS, type Variant } from "./types";
 import { itemId, photosOf, SIZE_PARAM, variantName, variantsOf } from "./variants";
+import { pathIn } from "./paths";
 
 const STORE_ID = `${SITE_URL}/#store`;
 const WEBSITE_ID = `${SITE_URL}/#website`;
@@ -75,7 +76,7 @@ const returnPolicy = (lang: Lang, days: number) =>
           merchantReturnDays: days,
           returnMethod: "https://schema.org/ReturnByMail",
           returnFees: "https://schema.org/ReturnFeesCustomerResponsibility",
-          merchantReturnLink: absolute(`/returns`),
+          merchantReturnLink: absolute(pathIn(lang, `/returns`)),
         },
       }
     : {};
@@ -86,7 +87,7 @@ const returnPolicy = (lang: Lang, days: number) =>
  * Each size's sku is the same ID the Google feed and analytics use (lib/variants.ts itemId).
  */
 export function productJsonLd(product: Product, lang: Lang, reviews: Review[], summary: RatingSummary, settings: Settings) {
-  const url = absolute(`/p/${product.slug}`);
+  const url = absolute(pathIn(lang, `/p/${product.slug}`));
   const category = categoryOf(product);
   const variants = variantsOf(product);
   const grouped = variants.length > 1;
@@ -148,7 +149,7 @@ export function productJsonLd(product: Product, lang: Lang, reviews: Review[], s
           })),
         }),
       },
-      breadcrumb(lang, [shopCrumb(lang), ...(category ? [{ name: category.name[lang], url: absolute(`/c/${category.slug}`) }] : []), { name: product.name[lang], url }]),
+      breadcrumb(lang, [shopCrumb(lang), ...(category ? [{ name: category.name[lang], url: absolute(pathIn(lang, `/c/${category.slug}`)) }] : []), { name: product.name[lang], url }]),
     ],
   };
 }
@@ -156,12 +157,12 @@ export function productJsonLd(product: Product, lang: Lang, reviews: Review[], s
 /** store › …trail, as Google's breadcrumb data. */
 const breadcrumb = (lang: Lang, trail: { name: string; url: string }[]) => ({
   "@type": "BreadcrumbList",
-  itemListElement: [{ name: STORE_NAME[lang], url: absolute("/") }, ...trail].map((crumb, i) => ({ "@type": "ListItem", position: i + 1, name: crumb.name, item: crumb.url })),
+  itemListElement: [{ name: STORE_NAME[lang], url: absolute(pathIn(lang, "/")) }, ...trail].map((crumb, i) => ({ "@type": "ListItem", position: i + 1, name: crumb.name, item: crumb.url })),
 });
 
 /** A plain page (about, contact, delivery, privacy): what kind it is and where it sits, store › page. */
 export function pageJsonLd(kind: string, slug: string, title: string, description: string, lang: Lang) {
-  const url = absolute(`/${slug}`);
+  const url = absolute(pathIn(lang, `/${slug}`));
   return {
     "@context": "https://schema.org",
     "@graph": [
@@ -173,11 +174,11 @@ export function pageJsonLd(kind: string, slug: string, title: string, descriptio
 
 const productList = (products: Product[], lang: Lang) => ({
   "@type": "ItemList",
-  itemListElement: products.map((p, i) => ({ "@type": "ListItem", position: i + 1, url: absolute(`/p/${p.slug}`), name: p.name[lang] })),
+  itemListElement: products.map((p, i) => ({ "@type": "ListItem", position: i + 1, url: absolute(pathIn(lang, `/p/${p.slug}`)), name: p.name[lang] })),
 });
 
 /** The shop, every category's and product's parent in the trail. */
-const shopCrumb = (lang: Lang) => ({ name: t(lang).shop, url: absolute("/shop") });
+const shopCrumb = (lang: Lang) => ({ name: t(lang).shop, url: absolute(pathIn(lang, "/shop")) });
 
 /** The shop: the products on its page as a list, and store › shop. */
 export function shopJsonLd(products: Product[], lang: Lang) {
@@ -202,7 +203,7 @@ export function shopJsonLd(products: Product[], lang: Lang) {
 
 /** A category page: the products on it as a list, and store › shop › category. */
 export function categoryJsonLd(category: Category, products: Product[], lang: Lang) {
-  const url = absolute(`/c/${category.slug}`);
+  const url = absolute(pathIn(lang, `/c/${category.slug}`));
   return {
     "@context": "https://schema.org",
     "@graph": [
@@ -221,7 +222,7 @@ export function categoryJsonLd(category: Category, products: Product[], lang: La
   };
 }
 
-const blogRef = (lang: Lang) => ({ "@type": "Blog", "@id": BLOG_ID, name: t(lang).blog, url: absolute(`/blog`) });
+const blogRef = (lang: Lang) => ({ "@type": "Blog", "@id": BLOG_ID, name: t(lang).blog, url: absolute(pathIn(lang, `/blog`)) });
 
 /** The blog's front page: the blog and the posts on it. */
 export function blogJsonLd(lang: Lang, posts: Post[]) {
@@ -234,7 +235,7 @@ export function blogJsonLd(lang: Lang, posts: Post[]) {
     blogPost: posts.map((post) => ({
       "@type": "BlogPosting",
       headline: post.text[lang].title,
-      url: absolute(`/blog/${post.slug}`),
+      url: absolute(pathIn(lang, `/blog/${post.slug}`)),
       datePublished: post.published,
     })),
   };
@@ -242,7 +243,7 @@ export function blogJsonLd(lang: Lang, posts: Post[]) {
 
 /** A post, written by the store, about the products it names; and where it sits: store › blog › post. */
 export function postJsonLd(post: Post, lang: Lang, products: Product[], cover?: string) {
-  const url = absolute(`/blog/${post.slug}`);
+  const url = absolute(pathIn(lang, `/blog/${post.slug}`));
   const title = post.text[lang].title;
   const description = postDescription(post, lang);
   return {
@@ -262,13 +263,13 @@ export function postJsonLd(post: Post, lang: Lang, products: Product[], cover?: 
         author: { "@type": "Organization", "@id": STORE_ID, name: STORE_NAME[lang], url: absolute("/") },
         publisher: { "@id": STORE_ID },
         isPartOf: blogRef(lang),
-        about: products.map((p) => ({ "@type": "Product", name: p.name[lang], url: absolute(`/p/${p.slug}`) })),
+        about: products.map((p) => ({ "@type": "Product", name: p.name[lang], url: absolute(pathIn(lang, `/p/${p.slug}`)) })),
       },
       {
         "@type": "BreadcrumbList",
         itemListElement: [
-          { "@type": "ListItem", position: 1, name: STORE_NAME[lang], item: absolute("/") },
-          { "@type": "ListItem", position: 2, name: t(lang).blog, item: absolute(`/blog`) },
+          { "@type": "ListItem", position: 1, name: STORE_NAME[lang], item: absolute(pathIn(lang, "/")) },
+          { "@type": "ListItem", position: 2, name: t(lang).blog, item: absolute(pathIn(lang, `/blog`)) },
           { "@type": "ListItem", position: 3, name: title, item: url },
         ],
       },

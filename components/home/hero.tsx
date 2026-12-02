@@ -9,6 +9,7 @@ import { SHOP_PATH } from "@/lib/shop-query";
 import { waNumber } from "@/lib/site";
 import type { Lang, Product, Settings } from "@/lib/types";
 import { photosOf } from "@/lib/variants";
+import { pathIn } from "@/lib/paths";
 
 import { ArrowRightIcon } from "../icons";
 
@@ -98,7 +99,7 @@ export async function HomeHero({ lang, settings, products }: { lang: Lang; setti
           {(cta || whatsapp) && (
             <div className="mt-1 flex flex-wrap items-center gap-x-7 gap-y-3 sm:mt-2">
               {cta && (
-                <Link href={SHOP_PATH} className="hero-cta group/cta inline-flex h-14 items-center gap-3 rounded-full pr-2 pl-6 text-label-button whitespace-nowrap transition-colors sm:h-15 sm:pl-7.5">
+                <Link href={pathIn(lang, SHOP_PATH)} className="hero-cta group/cta inline-flex h-14 items-center gap-3 rounded-full pr-2 pl-6 text-label-button whitespace-nowrap transition-colors sm:h-15 sm:pl-7.5">
                   {cta}
                   <span aria-hidden className="grid size-10 place-items-center rounded-full bg-brand text-fg-inverse transition-transform duration-300 group-hover/cta:translate-x-0.5 sm:size-11">
                     <ArrowRightIcon className="size-4.5 sm:size-5" />

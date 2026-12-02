@@ -1,6 +1,8 @@
 import sanitizeHtml from "sanitize-html";
 
 import { isOwnPhoto } from "./blog";
+import { pathIn } from "./paths";
+import type { Lang } from "./types";
 
 /**
  * Cleans a post body from the admin's editor before it's saved: only the tags the editor makes, links to the web,
@@ -44,7 +46,11 @@ export function cleanPostHtml(html: string, { photos = true }: { photos?: boolea
 export const htmlImages = (html: string) => [...html.matchAll(/<img[^>]+src="([^"]+)"/g)].map((m) => m[1]!);
 
 /**
- * Links inside saved post and product text, as the store's addresses are now: written as /bn/… or /en/… when the
- * store had a language in every address, they go straight to /… instead of through a redirect.
+ * Links inside saved post and product text, in the language they're shown in: written as /bn/… or /en/… when every
+ * address had a language, or as /… since, each now goes to that page in the reader's language (/… for English,
+ * /bn/… for Bangla). Links to the admin, files and other sites are left alone.
  */
-export const withoutLang = (html: string) => html.replace(/href="\/(?:bn|en)(?=[/"#?])\/?/g, 'href="/');
+export const withoutLang = (html: string, lang: Lang = "en") =>
+  html
+    .replace(/href="\/(?:bn|en)(?=[/"#?])\/?/g, 'href="/')
+    .replace(/href="(\/(?!admin|api\/|feeds\/|r\/|_next\/|local-uploads\/)[^"]*)"/g, (_, path: string) => `href="${pathIn(lang, path)}"`);

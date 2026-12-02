@@ -9,6 +9,7 @@ import { sized } from "@/lib/photo-sizes";
 import { matchScore, type SearchItem, searchTerms } from "@/lib/search";
 import { SHOP_PATH, shopHref } from "@/lib/shop-query";
 import type { Lang } from "@/lib/types";
+import { pathIn } from "@/lib/paths";
 
 import { ArrowRightIcon, CloseIcon, LeafIcon, SearchIcon } from "./icons";
 
@@ -82,7 +83,7 @@ export function SiteSearch({ items, categories, lang, labels: l }: { items: Sear
 
   const show = () => {
     // On the shop, start from what it's showing results for, to refine it.
-    setText(path === SHOP_PATH ? (new URLSearchParams(location.search).get("q") ?? "") : "");
+    setText(path === pathIn(lang, SHOP_PATH) ? (new URLSearchParams(location.search).get("q") ?? "") : "");
     setActive(-1);
     setOpen(true);
   };
@@ -95,7 +96,7 @@ export function SiteSearch({ items, categories, lang, labels: l }: { items: Sear
   const submit = (e: FormEvent) => {
     e.preventDefault();
     const picked = shown[active];
-    go(picked ? `/p/${picked.slug}` : shopHref({ q: text }));
+    go(pathIn(lang, picked ? `/p/${picked.slug}` : shopHref({ q: text })));
   };
 
   return (
@@ -121,7 +122,7 @@ export function SiteSearch({ items, categories, lang, labels: l }: { items: Sear
         onClick={(e) => e.target === e.currentTarget && setOpen(false)}
       >
         <div className="site-search-panel mx-auto mt-3 flex max-h-[calc(100dvh-1.5rem)] w-[calc(100%-2rem)] max-w-2xl flex-col overflow-hidden sm:mt-20 sm:max-h-[calc(100dvh-10rem)]">
-          <form action={SHOP_PATH} role="search" onSubmit={submit} className="flex shrink-0 items-center gap-2 border-b border-border py-2 pr-2 pl-5">
+          <form action={pathIn(lang, SHOP_PATH)} role="search" onSubmit={submit} className="flex shrink-0 items-center gap-2 border-b border-border py-2 pr-2 pl-5">
             <SearchIcon className="size-5 shrink-0 text-fg-tertiary" />
             <input
               ref={input}
@@ -180,13 +181,13 @@ export function SiteSearch({ items, categories, lang, labels: l }: { items: Sear
                 <ul className="flex flex-wrap gap-2">
                   {categories.map((c) => (
                     <li key={c.slug}>
-                      <Link href={shopHref({ categories: [c.slug] })} onClick={() => setOpen(false)} className="season-chip inline-flex h-10 items-center rounded-full px-4 text-label-md transition-colors hover:text-fg-brand">
+                      <Link href={pathIn(lang, shopHref({ categories: [c.slug] }))} onClick={() => setOpen(false)} className="season-chip inline-flex h-10 items-center rounded-full px-4 text-label-md transition-colors hover:text-fg-brand">
                         {c.name}
                       </Link>
                     </li>
                   ))}
                   <li>
-                    <Link href={SHOP_PATH} onClick={() => setOpen(false)} className="inline-flex h-10 items-center gap-1.5 rounded-full px-4 text-label-md text-fg-brand transition-colors hover:bg-brand-soft">
+                    <Link href={pathIn(lang, SHOP_PATH)} onClick={() => setOpen(false)} className="inline-flex h-10 items-center gap-1.5 rounded-full px-4 text-label-md text-fg-brand transition-colors hover:bg-brand-soft">
                       {l.allProducts}
                       <ArrowRightIcon className="size-4" />
                     </Link>
@@ -200,7 +201,7 @@ export function SiteSearch({ items, categories, lang, labels: l }: { items: Sear
                     <li key={item.id} role="presentation">
                       <Link
                         id={`${list}-${i}`}
-                        href={`/p/${item.slug}`}
+                        href={pathIn(lang, `/p/${item.slug}`)}
                         role="option"
                         aria-selected={i === active}
                         tabIndex={-1}
@@ -228,7 +229,7 @@ export function SiteSearch({ items, categories, lang, labels: l }: { items: Sear
                   ))}
                 </ul>
                 <Link
-                  href={shopHref({ q: text })}
+                  href={pathIn(lang, shopHref({ q: text }))}
                   onClick={() => setOpen(false)}
                   className="mt-1 flex min-h-12 items-center justify-between gap-3 rounded-2xl px-3 text-label-md text-fg-brand transition-colors hover:bg-brand-soft"
                 >
@@ -239,7 +240,7 @@ export function SiteSearch({ items, categories, lang, labels: l }: { items: Sear
             ) : (
               <div className="flex flex-col items-center px-3 py-10 text-center">
                 <p className="text-body-md break-words text-fg-secondary">{l.noMatchesFor.replace("{q}", text.trim())}</p>
-                <Link href={SHOP_PATH} onClick={() => setOpen(false)} className="btn-secondary mt-4 h-11 text-label-md">
+                <Link href={pathIn(lang, SHOP_PATH)} onClick={() => setOpen(false)} className="btn-secondary mt-4 h-11 text-label-md">
                   {l.browseAll}
                 </Link>
               </div>

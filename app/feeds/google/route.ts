@@ -3,6 +3,7 @@ import { getProducts } from "@/lib/data";
 import { STORE_NAME } from "@/lib/i18n";
 import { absolute, SITE_URL } from "@/lib/site";
 import { type Lang, LANGS } from "@/lib/types";
+import { pathIn } from "@/lib/paths";
 import { itemId, photosOf, SIZE_PARAM, variantName, variantsOf } from "@/lib/variants";
 
 const escape = (value: string) => value.replace(/[<>&'"]/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", "'": "&apos;", '"': "&quot;" })[c]!);
@@ -32,7 +33,7 @@ export async function GET(request: Request) {
         tag("g:id", itemId(product, v)),
         tag("title", `${product.name[lang]} ${variantName(v, lang)}`.slice(0, 150)),
         tag("description", (product.description[lang] || product.name[lang]).slice(0, 5000)),
-        tag("link", absolute(`/p/${product.slug}${variants.length > 1 ? `?${SIZE_PARAM}=${encodeURIComponent(v.id)}` : ""}`)),
+        tag("link", absolute(pathIn(lang, `/p/${product.slug}${variants.length > 1 ? `?${SIZE_PARAM}=${encodeURIComponent(v.id)}` : ""}`))),
         tag("g:image_link", photos[0]!),
         ...photos.slice(1, 11).map((url) => tag("g:additional_image_link", url)),
         tag("g:availability", v.inStock ? "in_stock" : "out_of_stock"),

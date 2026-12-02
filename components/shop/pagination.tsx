@@ -3,6 +3,7 @@ import Link from "next/link";
 import type { Dict } from "@/lib/i18n";
 import { type ShopQuery, shopHref } from "@/lib/shop-query";
 import type { Lang } from "@/lib/types";
+import { pathIn } from "@/lib/paths";
 
 import { ArrowRightIcon } from "../icons";
 
@@ -18,7 +19,7 @@ function pageList(page: number, pages: number): (number | null)[] {
 /** The shop's pages, as plain links with the same filters, so search engines and the Back button follow them. */
 export function Pagination({ query, page, pages, lang, d }: { query: ShopQuery; page: number; pages: number; lang: Lang; d: Dict }) {
   if (pages < 2) return null;
-  const href = (n: number) => shopHref({ ...query, page: n });
+  const href = (n: number) => pathIn(lang, shopHref({ ...query, page: n }));
   const num = (n: number) => n.toLocaleString(lang === "bn" ? "bn-BD" : "en");
 
   return (

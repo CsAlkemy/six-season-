@@ -1,6 +1,8 @@
 # Matir Taan · মাটির টান
 
-A small storefront for ghee, mustard oil, gur and eggs. Bangla at `/bn` (default), English at `/en`, and an admin at `/admin`.
+A small storefront for ghee, mustard oil, gur and eggs, in English at `/` and Bangla at `/bn`, and an admin at `/admin`.
+
+**Two languages, one set of pages.** The store's pages are in `app/(store)/[lang]`. English addresses carry no language (`/p/khejur-gur`): `proxy.ts` serves them from `/en/…`, and sends old `/en/…` links to the same page without it. Bangla is at `/bn/…` (`/bn/p/khejur-gur`). Every link the store builds goes through `pathIn(lang, path)` (`lib/paths.ts`), so a Bangla page links to Bangla pages; links inside saved post and product text are rewritten the same way when shown (`lib/post-html.ts`). The header has a switch to the same page in the other language.
 
 - **Next.js 16 + Tailwind 4.** Storefront pages are prerendered static HTML. The only client JS is the cart and checkout.
 - **Vercel Blob** holds everything: `data/products.json`, `data/settings.json`, product photos and one JSON file per order under `orders/`. No database.
@@ -75,15 +77,15 @@ Everything points at `https://www.matirtaan.com.bd` (`lib/site.ts`; set `SITE_UR
 
 | What | Where |
 | --- | --- |
-| Canonical URL, and hreflang linking each page's Bangla and English versions (Bangla for everyone else) | `generateMetadata` on the home and product pages |
-| Share images (1200×630 JPEG) for the home page and each product, with the photo, Bangla name and price | `app/[lang]/opengraph-image.ts`, `app/[lang]/p/[slug]/opengraph-image.ts`, drawn by `lib/og.ts` |
+| Canonical URL, and hreflang linking each page's English and Bangla versions (English for everyone else, `x-default`) | `alternates()` in `lib/site.ts`, called from each page's `generateMetadata` |
+| Share images (1200×630 JPEG) for the home page and each product, with the photo, Bangla name and price | `app/(store)/[lang]/opengraph-image.ts`, `app/(store)/[lang]/p/[slug]/opengraph-image.ts`, drawn by `lib/og.ts` |
 | Structured data: the store and site on the home page; each product's sizes, prices, stock, ratings, reviews and breadcrumb on its page | `lib/structured-data.ts` |
-| The blog (মাটির কথা): each post's share image, `BlogPosting` data and breadcrumb, hreflang only for the languages it's written in | `app/[lang]/blog/`, see **Blog** below |
-| Category pages (`/bn/c/ghee`, `/mustard-oil`, `/khejur-gur`, `/deshi-eggs`): intro text, the products, the posts about them. A category with nothing to buy is a 404 and is left out of the sitemap | `lib/categories.ts` (the wording; add a category here), `app/[lang]/c/[slug]/page.tsx`. A product joins one in the admin; the four starter products are in theirs by id |
-| About, Contact, Delivery & returns, Privacy (`/bn/about` …), linked from the footer. Delivery fees and times, payment methods, contact details and the return window come from the admin's Settings, so they never go stale | `content/pages.tsx` (the wording: **read it once and change what isn't how the store works**), `app/[lang]/[page]/page.tsx` |
+| The blog (মাটির কথা): each post's share image, `BlogPosting` data and breadcrumb, hreflang only for the languages it's written in | `app/(store)/[lang]/blog/`, see **Blog** below |
+| Category pages (`/c/ghee` and `/bn/c/ghee`, `/mustard-oil`, `/khejur-gur`, `/deshi-eggs`): intro text, the products, the posts about them. A category with nothing to buy is a 404 and is left out of the sitemap | `lib/categories.ts` (the wording; add a category here), `app/[lang]/c/[slug]/page.tsx`. A product joins one in the admin; the four starter products are in theirs by id |
+| About, Contact, Delivery & returns, Privacy (`/about` and `/bn/about` …), linked from the footer. Delivery fees and times, payment methods, contact details and the return window come from the admin's Settings, so they never go stale | `content/pages.tsx` (the wording: **read it once and change what isn't how the store works**), `app/[lang]/[page]/page.tsx` |
 | The product's return policy for Google (`hasMerchantReturnPolicy`), only once Settings has a number of days above 0. Delivery isn't marked up: its charges depend on "inside Dhaka city", which schema.org can't say | `lib/structured-data.ts` |
 | A Google Merchant Center product feed, one item per size: `/feeds/google` (English) or `/feeds/google?lang=bn` | `app/feeds/google/route.ts` |
-| Each product's breadcrumb through its category, the posts that name it, and its own search title and description | `app/[lang]/p/[slug]/page.tsx` |
+| Each product's breadcrumb through its category, the posts that name it, and its own search title and description | `app/(store)/[lang]/p/[slug]/page.tsx` |
 | `sitemap.xml` (both languages, with photos, posts dated) and `robots.txt` (everything but `/admin`) | `app/sitemap.ts`, `app/robots.ts` |
 | App icons and `manifest.webmanifest` for "Add to Home screen" | `app/apple-icon.png`, `public/icon-*.png`, `app/manifest.ts` |
 
@@ -117,7 +119,7 @@ In GA4 keep **Enhanced measurement › Page changes based on browser history eve
 
 ## Blog: মাটির কথা
 
-`/bn/blog` and `/en/blog` (Notes from the soil), linked from the footer. Posts answer what people search for about the products ("খাঁটি ঘি চেনার উপায়"), and each ends with the cards of the products it's about, so a reader can order from the post.
+`/blog` and `/bn/blog` (Notes from the soil; a post written in one language is only in that one), linked from the footer. Posts answer what people search for about the products ("খাঁটি ঘি চেনার উপায়"), and each ends with the cards of the products it's about, so a reader can order from the post.
 
 **Writing a post:** Admin › Blog › New post.
 

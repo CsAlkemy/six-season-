@@ -6,6 +6,7 @@ import { type Dict, taka } from "@/lib/i18n";
 import type { Lang, Product } from "@/lib/types";
 import { DEFAULT_LOW_STOCK } from "@/lib/stock";
 import { askedVariant, cheapest, defaultVariant, groupsOf, itemId, savingPercent, SIZE_PARAM, variantName, variantsOf } from "@/lib/variants";
+import { pathIn } from "@/lib/paths";
 
 import { CardActions, QtyStepper } from "./add-to-cart";
 
@@ -88,7 +89,7 @@ export function BuyBox({ product, lang, d }: { product: Product; lang: Lang; d: 
               variant={variant.id}
               qty={Math.min(qty, max)}
               item={{ id: itemId(product, variant), name: product.name[lang], variant: variantName(variant, lang), price: variant.price }}
-              cartHref={`/cart`}
+              cartHref={pathIn(lang, "/cart")}
               label={d.addToCart}
               addedLabel={d.added}
               buyLabel={d.buyNow}

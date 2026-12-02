@@ -82,20 +82,20 @@ export const CATEGORIES: Category[] = [
   {
     id: "eggs",
     slug: "deshi-eggs",
-    name: { bn: "দেশি ডিম", en: "Deshi eggs" },
-    title: { bn: "দেশি মুরগির ডিম কিনুন", en: "Buy free-range deshi eggs online" },
+    name: { bn: "দেশি মুরগির ডিম", en: "Deshi chicken eggs" },
+    title: { bn: "দেশি মুরগির ডিম কিনুন", en: "Buy deshi chicken eggs online" },
     description: {
-      bn: "খোলা উঠানে চরে বেড়ানো দেশি মুরগির ডিম। গাঢ় কুসুম, প্রতিদিন সংগ্রহ করা। ক্যাশ অন ডেলিভারি।",
-      en: "Eggs from deshi hens that roam open yards: deep yolks, collected daily. Cash on delivery.",
+      bn: "গ্রামের বাড়ি থেকে আনা দেশি মুরগির ডিম। মুরগি উঠানে চরে খায়, কোনো অ্যান্টিবায়োটিক বা কেনা খাবার দেওয়া হয় না। ক্যাশ অন ডেলিভারি।",
+      en: "Deshi chicken eggs from village homes, where the hens roam the yard and get no antibiotics or commercial feed. Cash on delivery.",
     },
     intro: {
       bn: [
-        "দেশি ডিম মানে খোলা উঠানে চরে বেড়ানো দেশি মুরগির ডিম। আকারে ছোট, কুসুম গাঢ়, আর আমরা প্রতিদিন সংগ্রহ করি।",
-        "দেশি ডিমের সঙ্গে ফার্মের ডিমের পার্থক্য কী, ডিম তাজা কিনা কীভাবে বুঝবেন আর কীভাবে রাখবেন: সব আমাদের লেখায় আছে।",
+        "আমাদের দেশি মুরগির ডিম আসে গ্রামের বাড়ি বাড়ি থেকে। মুরগিগুলো উঠানে চরে খায়; কোনো অ্যান্টিবায়োটিক বা বাইরে থেকে কেনা খাবার দেওয়া হয় না। ডিম আকারে ছোট, কুসুম গাঢ়।",
+        "দেশি মুরগির ডিমের সঙ্গে ফার্মের ডিমের পার্থক্য কী, ডিম তাজা কিনা কীভাবে বুঝবেন আর কীভাবে রাখবেন: সব আমাদের লেখায় আছে।",
       ],
       en: [
-        "Deshi eggs come from deshi hens that roam open yards. They're small, with deep yolks, and we collect them daily.",
-        "How deshi eggs differ from farm eggs, how to tell whether an egg is fresh and how to store them: it's all in our notes.",
+        "Our deshi chicken eggs come from village homes, house by house. The hens roam the yard and get no antibiotics or commercial feed. The eggs are small, with deep yolks.",
+        "How deshi chicken eggs differ from farm eggs, how to tell whether an egg is fresh and how to store them: it's all in our notes.",
       ],
     },
   },

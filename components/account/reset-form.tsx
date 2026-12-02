@@ -3,9 +3,10 @@
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 
-import { resetPassword } from "@/app/(store)/account/actions";
+import { resetPassword } from "@/app/(store)/[lang]/account/actions";
 import { t } from "@/lib/i18n";
 import type { Lang } from "@/lib/types";
+import { pathIn } from "@/lib/paths";
 
 import { PasswordField } from "./auth-forms";
 
@@ -24,7 +25,7 @@ export function ResetForm({ lang, phone }: { lang: Lang; phone: string }) {
     startTransition(async () => {
       const result = await resetPassword({ password }).catch(() => null);
       if (!result?.ok) return setError(d[result?.error ?? "errGeneric"]);
-      router.replace(`/account`);
+      router.replace(pathIn(lang, `/account`));
       router.refresh();
     });
   };

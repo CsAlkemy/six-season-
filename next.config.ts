@@ -3,14 +3,6 @@ import type { NextConfig } from "next";
 const config: NextConfig = {
   // No "x-powered-by: Next.js" on every answer.
   poweredByHeader: false,
-  // The store is in English (lib/types.ts STORE_LANG) and its addresses carry no language. Old /bn and /en addresses,
-  // in search results and shared links, go to the same page for good.
-  async redirects() {
-    return ["bn", "en"].flatMap((lang) => [
-      { source: `/${lang}`, destination: "/", permanent: true },
-      { source: `/${lang}/:path*`, destination: "/:path*", permanent: true },
-    ]);
-  },
   // Browsers take files only as the type they're sent as, never show the store inside another site's frame, and tell
   // other sites only which domain a visitor came from.
   async headers() {
@@ -40,7 +32,8 @@ const config: NextConfig = {
     // Product photos are resized to WebP in the browser before upload, so 4 MB is plenty.
     serverActions: { bodySizeLimit: "4mb" },
     agentUpgrade: "security",
-    // app/global-not-found.tsx: addresses outside /bn and /en get a real 404, not an error from the store layout.
+    // app/global-not-found.tsx: addresses no route matches get a real 404, not an error from the store layout. (Which
+    // language an address is in, and the redirect from old /en addresses, is proxy.ts.)
     globalNotFound: true,
   },
 };

@@ -4,6 +4,7 @@ import { PAGE_SLUGS } from "@/content/pages";
 import { liveLangs, newestFirst, postCover } from "@/lib/blog";
 import { shopCategories } from "@/lib/categories";
 import { getPosts, getProducts } from "@/lib/data";
+import { pathIn } from "@/lib/paths";
 import { absolute } from "@/lib/site";
 import { type Lang, STORE_LANGS } from "@/lib/types";
 import { photosOf } from "@/lib/variants";
@@ -12,19 +13,21 @@ import { photosOf } from "@/lib/variants";
 export const revalidate = 3600;
 
 /**
- * Every page search should list, in each language it exists in, naming its other-language twin: the home page,
- * the categories that have something to buy, products with their photos, the store's own pages (about, contact,
- * delivery, returns, privacy), and the blog with its published posts (dated, so a change brings crawlers back).
+ * Every page search should list, in each language it exists in (English at /…, Bangla at /bn/…), naming its
+ * other-language twin: the home page, the categories that have something to buy, products with their photos, the
+ * store's own pages (about, contact, delivery, returns, privacy), and the blog with its published posts (dated, so a
+ * change brings crawlers back; a post written in one language is listed in that one only).
  */
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const [all, saved] = await Promise.all([getProducts(), getPosts()]);
   const products = all.filter((p) => p.active);
-  // Only the store's language: a post written only in Bangla isn't on the store.
+  // The store's languages a post is written in.
   const shown = (post: (typeof saved)[number]) => liveLangs(post).filter((l) => STORE_LANGS.includes(l));
   const posts = newestFirst(saved.filter((p) => shown(p).length > 0));
   const page = (path: (lang: Lang) => string, extra: { images?: string[]; lastModified?: string } = {}, langs: Lang[] = STORE_LANGS) =>
     langs.map((lang) => ({
-      url: absolute(path(lang)),
+      url: absolute(pathIn(lang, path(lang))),
+      ...(langs.length > 1 && { alternates: { languages: Object.fromEntries(langs.map((l) => [l, absolute(pathIn(l, path(l)))])) } }),
       ...(extra.images?.length && { images: extra.images }),
       ...(extra.lastModified && { lastModified: extra.lastModified }),
     }));

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 
 import { STORE_NAME, t } from "./i18n";
+import { pathIn } from "./paths";
 import { type Lang, type Settings, STORE_LANG, STORE_LANGS } from "./types";
 
 /**
@@ -15,14 +16,16 @@ export const absolute = (path: string) => new URL(path, SITE_URL).toString();
 const OG_LOCALE: Record<Lang, string> = { bn: "bn_BD", en: "en_US" };
 
 /**
- * A page's canonical URL. The store is in one language (STORE_LANG), so there are no other-language versions to
- * name; `langs` stays so a page could list them again if a second language came back.
+ * A page's canonical URL, and hreflang naming the same page in each language it's in (`langs`: a post may be in one),
+ * with English as the default for everyone else. `path` gives the page's address without a language ("/p/ghee");
+ * each language's prefix is added here (lib/paths.ts).
  */
 export function alternates(lang: Lang, path: (lang: Lang) => string, langs: Lang[] = STORE_LANGS): Metadata["alternates"] {
   const shown = langs.filter((l) => STORE_LANGS.includes(l));
+  const at = (l: Lang) => pathIn(l, path(l));
   return {
-    canonical: path(lang),
-    ...(shown.length > 1 && { languages: { ...Object.fromEntries(shown.map((l) => [l, path(l)])), "x-default": path(STORE_LANG) } }),
+    canonical: at(lang),
+    ...(shown.length > 1 && { languages: { ...Object.fromEntries(shown.map((l) => [l, at(l)])), ...(shown.includes(STORE_LANG) && { "x-default": at(STORE_LANG) }) } }),
   };
 }
 
@@ -36,6 +39,8 @@ export const openGraph = (lang: Lang, page: { url: string; title?: string; descr
   locale: OG_LOCALE[lang],
   alternateLocale: STORE_LANGS.filter((l) => l !== lang).map((l) => OG_LOCALE[l]),
   ...page,
+  // Given without a language, like alternates' paths.
+  url: pathIn(lang, page.url),
 });
 
 /** The home page's title and description: the admin's own, or the store name with its tagline and about line. */

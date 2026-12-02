@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import type { Category } from "@/lib/categories";
 import { STORE_NAME, t } from "@/lib/i18n";
 import { type Lang, type Settings, type Social, SOCIAL_NAME, SOCIALS } from "@/lib/types";
+import { pathIn } from "@/lib/paths";
 
 import { Grass } from "./grass";
 import { FacebookIcon, InstagramIcon, TikTokIcon, YouTubeIcon } from "./icons";
@@ -82,22 +83,22 @@ export function SiteFooter({ lang, settings, categories }: { lang: Lang; setting
           {categories.length > 0 && (
             <LinkGroup title={d.shop}>
               {categories.map((c) => (
-                <FooterLink key={c.id} href={`/c/${c.slug}`}>
+                <FooterLink key={c.id} href={pathIn(lang, `/c/${c.slug}`)}>
                   {c.name[lang]}
                 </FooterLink>
               ))}
             </LinkGroup>
           )}
           <LinkGroup title={d.help}>
-            <FooterLink href={`/track`}>{d.trackOrder}</FooterLink>
-            <FooterLink href={`/delivery`}>{d.deliveryPayment}</FooterLink>
-            <FooterLink href={`/returns`}>{d.returnsRefunds}</FooterLink>
-            <FooterLink href={`/feedback`}>{d.shareFeedback}</FooterLink>
+            <FooterLink href={pathIn(lang, `/track`)}>{d.trackOrder}</FooterLink>
+            <FooterLink href={pathIn(lang, `/delivery`)}>{d.deliveryPayment}</FooterLink>
+            <FooterLink href={pathIn(lang, `/returns`)}>{d.returnsRefunds}</FooterLink>
+            <FooterLink href={pathIn(lang, `/feedback`)}>{d.shareFeedback}</FooterLink>
           </LinkGroup>
           <LinkGroup title={STORE_NAME[lang]}>
-            <FooterLink href={`/about`}>{d.aboutUs}</FooterLink>
-            <FooterLink href={`/blog`}>{d.blog}</FooterLink>
-            <FooterLink href={`/contact`}>{d.contact}</FooterLink>
+            <FooterLink href={pathIn(lang, `/about`)}>{d.aboutUs}</FooterLink>
+            <FooterLink href={pathIn(lang, `/blog`)}>{d.blog}</FooterLink>
+            <FooterLink href={pathIn(lang, `/contact`)}>{d.contact}</FooterLink>
           </LinkGroup>
           {hasContact && (
             <div className="flex flex-col gap-4">
@@ -131,7 +132,7 @@ export function SiteFooter({ lang, settings, categories }: { lang: Lang; setting
           <p>
             © {new Date().getFullYear()} {STORE_NAME[lang]}. {d.rights}.
           </p>
-          <Link href={`/privacy`} className="underline-offset-4 transition-colors hover:text-fg-footer-accent hover:underline">
+          <Link href={pathIn(lang, `/privacy`)} className="underline-offset-4 transition-colors hover:text-fg-footer-accent hover:underline">
             {d.privacyPolicy}
           </Link>
         </div>

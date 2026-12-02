@@ -5,6 +5,7 @@ import { districtName } from "@/lib/districts";
 import { type Dict, taka } from "@/lib/i18n";
 import { paymentName } from "@/lib/payments";
 import type { Lang, Order, OrderStatus } from "@/lib/types";
+import { pathIn } from "@/lib/paths";
 
 import { CheckIcon } from "../icons";
 
@@ -42,7 +43,7 @@ export function OrderList({ orders, lang, d, base }: { orders: Order[]; lang: La
       {orders.map((order) => (
         <li key={order.id}>
           <Link
-            href={`/${base}?order=${order.no}`}
+            href={pathIn(lang, `/${base}?order=${order.no}`)}
             className="card flex flex-wrap items-center gap-x-4 gap-y-1 p-5 transition hover:border-border-brand hover:shadow-hover"
           >
             <span className="font-display text-h4">{order.no}</span>
@@ -73,7 +74,7 @@ export function OrderDetail({ order, lang, d, back }: { order: Order; lang: Lang
       <div className="mt-4 mb-8 flex flex-wrap items-center gap-3">
         <h1 className="text-h2">{order.no}</h1>
         <StatusBadge status={order.status} d={d} />
-        <Link href={`/invoice/${order.id}`} className="btn-secondary ml-auto h-10 px-4 text-label-md">{d.invoice}</Link>
+        <Link href={pathIn(lang, `/invoice/${order.id}`)} className="btn-secondary ml-auto h-10 px-4 text-label-md">{d.invoice}</Link>
         <span className="w-full text-fg-tertiary">{date(order.createdAt, lang)}</span>
       </div>
 

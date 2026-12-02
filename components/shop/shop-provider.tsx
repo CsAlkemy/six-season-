@@ -5,6 +5,7 @@ import { createContext, type ReactNode, use, useOptimistic, useTransition } from
 
 import { type ShopQuery, shopHref } from "@/lib/shop-query";
 import type { Lang } from "@/lib/types";
+import { pathIn } from "@/lib/paths";
 
 import type { ShopLabels } from "./labels";
 
@@ -42,7 +43,7 @@ export function ShopProvider({ query: committed, lang, labels, children }: { que
     if (results && results.getBoundingClientRect().top < 0) results.scrollIntoView({ behavior: "smooth", block: "start" });
     startTransition(() => {
       setQuery(next);
-      router.push(shopHref(next), { scroll: false });
+      router.push(pathIn(lang, shopHref(next)), { scroll: false });
     });
   };
 

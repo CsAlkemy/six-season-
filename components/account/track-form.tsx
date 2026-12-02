@@ -3,9 +3,10 @@
 import { useRouter } from "next/navigation";
 import { useId, useState, useTransition } from "react";
 
-import { trackOrder } from "@/app/(store)/account/actions";
+import { trackOrder } from "@/app/(store)/[lang]/account/actions";
 import { t } from "@/lib/i18n";
 import type { Lang } from "@/lib/types";
+import { pathIn } from "@/lib/paths";
 
 /**
  * An order by its number and the mobile it was placed with: how a guest gets back to an order from another phone or
@@ -28,7 +29,7 @@ export function TrackForm({ lang, onFound, lead }: { lang: Lang; onFound?: () =>
       const result = await trackOrder({ no, phone }).catch(() => null);
       if (!result?.ok) return setError(d[result?.error ?? "errGeneric"]);
       if (onFound) onFound();
-      else router.push(`/track?order=${result.no}`);
+      else router.push(pathIn(lang, `/track?order=${result.no}`));
     });
   };
 

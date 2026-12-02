@@ -7,6 +7,7 @@ import { SEASON_NAME } from "@/lib/season";
 import type { ShopFacets } from "@/lib/shop";
 import { filterCount, parseTaka, SHOP_PATH, type ShopQuery, withoutFilters } from "@/lib/shop-query";
 import type { Lang } from "@/lib/types";
+import { pathIn } from "@/lib/paths";
 
 import { CheckIcon, FilterIcon, SeasonIcon } from "../icons";
 import type { ShopLabels } from "./labels";
@@ -109,7 +110,7 @@ export function ShopFilters({ facets, heading = false }: { facets: ShopFacets; h
 
   return (
     <form
-      action={SHOP_PATH}
+      action={pathIn(lang, SHOP_PATH)}
       onSubmit={submit}
       className={`@container flex flex-col gap-7 ${heading ? "rounded-[1.75rem] bg-surface/85 p-5 shadow-[0_1px_2px_#0000000a,0_18px_40px_-24px_#1d1d1b26] backdrop-blur-md" : ""}`}
     >

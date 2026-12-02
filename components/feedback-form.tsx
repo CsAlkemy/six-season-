@@ -3,11 +3,12 @@
 import Link from "next/link";
 import { useEffect, useId, useRef, useState } from "react";
 
-import { type FeedbackError, submitFeedback, uploadFeedbackPhoto } from "@/app/(store)/feedback/actions";
+import { type FeedbackError, submitFeedback, uploadFeedbackPhoto } from "@/app/(store)/[lang]/feedback/actions";
 import { t } from "@/lib/i18n";
 import { normalizeOrderNo } from "@/lib/orders";
 import { initials, MAX_FEEDBACK_LINE, MAX_TESTIMONIAL_TEXT, MAX_VIDEO_BYTES, MAX_VIDEO_MB, MIN_FEEDBACK_TEXT, VIDEO_TYPES } from "@/lib/testimonials";
 import type { Lang } from "@/lib/types";
+import { pathIn } from "@/lib/paths";
 
 import { CheckIcon, PlayIcon, QuoteIcon } from "./icons";
 import { sendVideo, toWebp, type VideoProblem } from "./media-upload";
@@ -202,7 +203,7 @@ export function FeedbackForm({ lang }: { lang: Lang }) {
         <h2 className="text-h3">{d.fbThanks}</h2>
         <p className="max-w-sm text-body-md text-fg-secondary">{d.fbThanksBody}</p>
         <div className="mt-2 flex w-full flex-col gap-3 sm:flex-row sm:justify-center">
-          <Link href="/shop" className="btn-primary">{d.continueShopping}</Link>
+          <Link href={pathIn(lang, "/shop")} className="btn-primary">{d.continueShopping}</Link>
           <button type="button" onClick={again} className="btn-secondary">{d.fbAnother}</button>
         </div>
       </div>

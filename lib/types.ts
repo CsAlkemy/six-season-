@@ -1,12 +1,11 @@
 export type Lang = "bn" | "en";
 
 /**
- * The language the storefront is in: English, at /en (old /bn addresses redirect there, next.config.ts). Content is
- * still kept in both, so the store can show Bangla where it helps: each product's Bangla name under its English one,
- * and the hero's sticker.
+ * The store's languages. English is its own (STORE_LANG): its addresses carry no language (/p/ghee). Bangla's start
+ * with /bn (/bn/p/ghee), so search can list each, linked as translations of one another (lib/paths.ts, proxy.ts).
  */
 export const STORE_LANG: Lang = "en";
-export const STORE_LANGS: Lang[] = [STORE_LANG];
+export const STORE_LANGS: Lang[] = [STORE_LANG, "bn"];
 export const LANGS: Lang[] = ["bn", "en"];
 
 /** Copy the storefront shows in both languages. */

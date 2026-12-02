@@ -6,6 +6,7 @@ import { blurStyle } from "@/lib/blur-style";
 import { sized } from "@/lib/photo-sizes";
 import { t } from "@/lib/i18n";
 import type { Lang } from "@/lib/types";
+import { pathIn } from "@/lib/paths";
 
 import { LeafIcon } from "./icons";
 import { TONE } from "./product-media";
@@ -43,7 +44,7 @@ export function PostMeta({ post, lang }: { post: Post; lang: Lang }) {
 
 /** A post in a list: the cover, date and reading time, title and description. The title carries the link. */
 export function PostCard({ post, cover, lang, heading: Heading = "h2", priority = false }: { post: Post; cover?: string; lang: Lang; heading?: "h2" | "h3"; priority?: boolean }) {
-  const href = `/blog/${post.slug}`;
+  const href = pathIn(lang, `/blog/${post.slug}`);
   return (
     <article className="group flex flex-col gap-4">
       {/* The mouse target; keyboards and screen readers use the title's link. */}

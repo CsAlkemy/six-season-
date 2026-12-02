@@ -3,11 +3,11 @@ import type { Lang, Text } from "./types";
 const dict = {
   bn: {
     tagline: "মাটির টানে, খাঁটি খাবার",
-    about: "নিজেদের খামার আর চেনা কৃষকদের কাছ থেকে আনা ঘি, সরিষার তেল, গুড় আর দেশি ডিম। কোনো ভেজাল নেই, কোনো মধ্যস্বত্বভোগী নেই।",
+    about: "নিজেদের খামার আর চেনা কৃষকদের কাছ থেকে আনা ঘি, সরিষার তেল, গুড় আর দেশি মুরগির ডিম। কোনো ভেজাল নেই, কোনো মধ্যস্বত্বভোগী নেই।",
     /** Under the logo in the footer; the line break is kept. */
     footerTagline: "ছোটবেলার সেই হারানো স্বাদ,\nফিরে পান মাটির টানে।",
     blog: "মাটির কথা",
-    blogLead: "ঘি, সরিষার তেল, খেজুরের গুড় আর দেশি ডিম নিয়ে আমরা যা জানি: খাঁটিটা কীভাবে চিনবেন, কীভাবে রাখবেন, কীভাবে রাঁধবেন।",
+    blogLead: "ঘি, সরিষার তেল, খেজুরের গুড় আর দেশি মুরগির ডিম নিয়ে আমরা যা জানি: খাঁটিটা কীভাবে চিনবেন, কীভাবে রাখবেন, কীভাবে রাঁধবেন।",
     minRead: "{n} মিনিটে পড়ুন",
     inThisPost: "এই লেখার পণ্য",
     morePosts: "আরও পড়ুন",
@@ -208,7 +208,7 @@ const dict = {
     pureBody: "কোনো ভেজাল, রং বা প্রিজারভেটিভ নেই",
     aboutProduct: "পণ্য সম্পর্কে",
     /** The product page's infographic, under the product's name. */
-    benefitsTitle: "উপকারিতা সমূহ",
+    benefitsTitle: "উপকারিতা",
     off: "ছাড়",
     size: "সাইজ",
     /** A product that comes in kinds (ঝোলা, পাটালি, চকলেট গুড়): the buy box's first choice, and the card's list of them. */
@@ -324,10 +324,10 @@ const dict = {
   },
   en: {
     tagline: "Pure food, from the soil",
-    about: "Ghee, mustard oil, jaggery and deshi eggs from our own farm and farmers we know by name. No adulteration, no middlemen.",
+    about: "Ghee, mustard oil, jaggery and deshi chicken eggs from our own farm and farmers we know by name. No adulteration, no middlemen.",
     footerTagline: "The lost taste of childhood,\nfound again at Matir Taan.",
     blog: "Notes from the soil",
-    blogLead: "What we know about ghee, mustard oil, date-palm jaggery and deshi eggs: how to tell the real thing, and how to keep and cook it.",
+    blogLead: "What we know about ghee, mustard oil, date-palm jaggery and deshi chicken eggs: how to tell the real thing, and how to keep and cook it.",
     minRead: "{n} min read",
     inThisPost: "In this post",
     morePosts: "Keep reading",

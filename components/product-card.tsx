@@ -3,6 +3,7 @@ import Link from "next/link";
 import { fromPrice, t, taka } from "@/lib/i18n";
 import type { Lang, Product } from "@/lib/types";
 import { defaultVariant, groupsOf, itemId, savingPercent, variantName, variantsOf } from "@/lib/variants";
+import { pathIn } from "@/lib/paths";
 
 import { CardActions } from "./add-to-cart";
 import { BanglaName } from "./bangla-name";
@@ -20,7 +21,7 @@ export const PRODUCT_GRID = "grid grid-cols-2 gap-3 sm:gap-6 md:grid-cols-3 xl:g
  */
 export function ProductCard({ product, lang, priority = false }: { product: Product; lang: Lang; priority?: boolean }) {
   const d = t(lang);
-  const href = `/p/${product.slug}`;
+  const href = pathIn(lang, `/p/${product.slug}`);
   const variants = variantsOf(product);
   const many = variants.length > 1;
   const variant = defaultVariant(product);
@@ -98,7 +99,7 @@ export function ProductCard({ product, lang, priority = false }: { product: Prod
               id={product.id}
               variant={variant.id}
               item={{ id: itemId(product, variant), name: product.name[lang], variant: variantName(variant, lang), price: variant.price }}
-              cartHref={`/cart`}
+              cartHref={pathIn(lang, "/cart")}
               label={d.addShort}
               addedLabel={d.added}
               buyLabel={d.buyNow}
