@@ -13,8 +13,8 @@ import { CATEGORIES } from "@/lib/categories";
 import { book as bookWithCourier, cancel as cancelWithCourier, canCancelByApi, carrybee, type CourierAccounts, couriersView, DEFAULT_WEIGHT_KG, detectPlace, listPlaces, loadAccounts, needsPlace, newSecret, placeRequired, openAccounts, pathao, saveAccounts, steadfast } from "@/lib/couriers";
 import { COURIER_NAME, type CouriersView, FINAL_STAGES, isActive, type PickupStore, type Place, stageOf, trackingUrl } from "@/lib/couriers/meta";
 import { resetWhatsApp } from "@/lib/account-mail";
-import { createReset, listCustomerOrders, loadCustomer } from "@/lib/customers";
-import { loadAllOrders, loadOrder, loadPosts, loadProducts, loadSettings, refreshStorefront, saveOrder, savePosts, saveProducts, saveSettings } from "@/lib/data";
+import { createReset, listCustomerOrders, loadCustomer, ORDER_ID, unlinkOrder } from "@/lib/customers";
+import { deleteOrderFile, loadAllOrders, loadOrder, loadPosts, loadProducts, loadSettings, refreshStorefront, saveOrder, savePosts, saveProducts, saveSettings } from "@/lib/data";
 import { cleanPostHtml, htmlImages } from "@/lib/post-html";
 import { DEFAULT_SETTINGS } from "@/lib/defaults";
 import { isDistrict } from "@/lib/districts";
@@ -25,10 +25,10 @@ import { botOf, CHAT_ID, chatInfo, loadTelegramConfig, recentChats, saveTelegram
 import { readVault } from "@/lib/vault";
 import { MAX_MARKUP, type ProductCosts } from "@/lib/costing";
 import { saveProductCosts } from "@/lib/product-costs";
-import { canCancel, editBlock, NEXT_STEP, normalizeOrderNo, withStatus } from "@/lib/orders";
+import { canCancel, editBlock, NEXT_STEP, normalizeOrderNo, parcelPending, stockBackOnDelete, withStatus } from "@/lib/orders";
 import { createOrder, editOrder, type OrderChanges, type PlaceResult } from "@/lib/place-order";
 import { paymentIsCash } from "@/lib/payments";
-import { indexShipment, recordNews, syncShipment } from "@/lib/shipping";
+import { indexShipment, recordNews, syncShipment, unindexShipment } from "@/lib/shipping";
 import { normalizePhone } from "@/lib/pricing";
 import { sendSms, smsEnabled } from "@/lib/sms";
 import { createSession, passwordMatches, SESSION_COOKIE, SESSION_DAYS } from "@/lib/session";
@@ -151,6 +151,55 @@ export async function cancelOrder(id: string, reason: string): Promise<Saved> {
   }
   revalidatePath("/admin", "layout");
   return { ok: true };
+}
+
+/**
+ * Deletes ticked orders for good: test orders, duplicates. Units go back on the shelf for any that hadn't left yet,
+ * and only for the ones actually deleted, so a retry after a failure never counts them twice. An order whose courier
+ * parcel is still on the move is kept: the courier's updates and its cash need it.
+ */
+export async function deleteOrders(ids: string[]): Promise<{ ok: true; deleted: number; kept: number } | { ok: false; error: string }> {
+  await requireAdmin();
+  const wanted = [...new Set((Array.isArray(ids) ? ids : []).map(String))].filter((id) => ORDER_ID.test(id)).slice(0, 200);
+  const deleted: Order[] = [];
+  let kept = 0;
+  let problem: unknown = null;
+  try {
+    const orders = (await Promise.all(wanted.map((id) => loadOrder(id)))).filter((o): o is Order => o !== null);
+    for (const order of orders) {
+      if (parcelPending(order)) {
+        kept++;
+        continue;
+      }
+      await deleteOrderFile(order.id);
+      deleted.push(order);
+      // A pointer or parcel index left behind finds nothing, so these never stop the delete.
+      await Promise.all([
+        unlinkOrder(order).catch((error) => console.error("deleteOrders: unlink", error)),
+        order.shipment ? unindexShipment(order.shipment).catch((error) => console.error("deleteOrders: parcel index", error)) : null,
+      ]);
+    }
+  } catch (error) {
+    problem = error;
+  }
+  const back = deleted.filter(stockBackOnDelete).flatMap((o) => o.items);
+  let stockStuck = false;
+  if (back.length) {
+    try {
+      await saveProducts(moveStock(await loadProducts(), back, 1).products);
+      refreshStorefront();
+    } catch (error) {
+      stockStuck = true;
+      console.error("deleteOrders: stock", error);
+    }
+  }
+  if (deleted.length) revalidatePath("/admin", "layout");
+  const notes = [
+    problem ? `${problem instanceof Error ? problem.message : "Couldn't delete."}${deleted.length ? ` (${deleted.length} deleted before that.)` : ""}` : "",
+    stockStuck ? "Their items couldn't go back in stock; add them by hand in Products." : "",
+  ].filter(Boolean);
+  if (notes.length) return { ok: false, error: notes.join(" ") };
+  return { ok: true, deleted: deleted.length, kept };
 }
 
 export async function saveOrderNote(id: string, note: string): Promise<Saved> {

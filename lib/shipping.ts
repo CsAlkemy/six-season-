@@ -1,4 +1,4 @@
-import { readJson, writeJson } from "./blob";
+import { deleteJson, readJson, writeJson } from "./blob";
 import { type CourierAccounts, status as courierStatus } from "./couriers";
 import { FINAL_STAGES } from "./couriers/meta";
 import { loadOrder, saveOrder } from "./data";
@@ -18,6 +18,11 @@ const indexPath = async (courier: CourierId, consignmentId: string) => `courier/
 
 export async function indexShipment(orderId: string, shipment: Pick<Shipment, "courier" | "consignmentId">): Promise<void> {
   await writeJson(await indexPath(shipment.courier, shipment.consignmentId), { id: orderId });
+}
+
+/** Forgets a deleted order's parcel, so a late webhook for it finds nothing. */
+export async function unindexShipment(shipment: Pick<Shipment, "courier" | "consignmentId">): Promise<void> {
+  await deleteJson(await indexPath(shipment.courier, shipment.consignmentId));
 }
 
 export async function orderForParcel(courier: CourierId, consignmentId: string): Promise<Order | null> {

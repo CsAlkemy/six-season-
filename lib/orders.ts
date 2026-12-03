@@ -1,4 +1,4 @@
-import { COURIER_NAME, FAILED_STAGES, isActive } from "./couriers/meta";
+import { COURIER_NAME, FAILED_STAGES, FINAL_STAGES, isActive } from "./couriers/meta";
 import { paymentIsCash } from "./payments";
 import type { Order, OrderEvent, OrderStatus } from "./types";
 
@@ -58,6 +58,13 @@ export function editBlock(order: Pick<Order, "status" | "shipment">): string | n
   if (isActive(order.shipment)) return `Its ${COURIER_NAME[order.shipment.courier].en} parcel is booked. Cancel the parcel first, then edit the order.`;
   return null;
 }
+
+/** A courier parcel still on the move (booked, on its way, stuck or coming back): its order can't be deleted. */
+export const parcelPending = (order: Pick<Order, "shipment">) => Boolean(order.shipment && !FINAL_STAGES.includes(order.shipment.stage));
+
+/** Deleting puts units back only for an order that hadn't left yet; shipped and delivered ones really went. */
+export const stockBackOnDelete = (order: Pick<Order, "status" | "stockTaken">) =>
+  Boolean(order.stockTaken) && (order.status === "new" || order.status === "confirmed" || order.status === "packing");
 
 /** What happened so far; orders from before the timeline get their placing and current stage. */
 export function historyOf(order: Order): OrderEvent[] {

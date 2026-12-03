@@ -2,7 +2,7 @@ import { revalidatePath, revalidateTag, unstable_cache } from "next/cache";
 
 import { DEFAULT_POSTS } from "@/content/blog";
 
-import { listKeys, readAllJson, readJson, writeJson } from "./blob";
+import { deleteJson, listKeys, readAllJson, readJson, writeJson } from "./blob";
 import type { Post } from "./blog";
 import { withBlur } from "./blur";
 import { DEFAULT_PRODUCTS, DEFAULT_SETTINGS } from "./defaults";
@@ -107,6 +107,8 @@ const orderPath = (id: string) => `orders/${id}.json`;
 
 export const saveOrder = (order: Order) => writeJson(orderPath(order.id), order);
 export const loadOrder = (id: string) => readJson<Order>(orderPath(id));
+/** Gone for good: the admin's lists, the reports and the customer's account all stop seeing it. */
+export const deleteOrderFile = (id: string) => deleteJson(orderPath(id));
 
 /** Newest first, a page at a time. */
 export const listOrders = (cursor?: string) => readAllJson<Order>("orders/", 100, cursor);

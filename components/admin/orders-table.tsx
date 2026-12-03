@@ -4,16 +4,16 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 
-import { advanceOrder, advanceOrders, refreshParcels } from "@/app/admin/actions";
+import { advanceOrder, advanceOrders, deleteOrders, refreshParcels } from "@/app/admin/actions";
 import { COURIER_NAME, STAGE_LABEL, STAGE_TONE } from "@/lib/couriers/meta";
 import { taka } from "@/lib/i18n";
 import { paymentName } from "@/lib/payments";
-import { dhakaTime, itemCount, NEXT_STEP, paymentState, STATUS_LABEL, STATUS_TONE } from "@/lib/orders";
+import { dhakaTime, itemCount, NEXT_STEP, parcelPending, paymentState, STATUS_LABEL, STATUS_TONE, stockBackOnDelete } from "@/lib/orders";
 import type { StoreContact } from "@/lib/site";
 import type { Order } from "@/lib/types";
 
 import { PrintSheets, usePrint } from "@/components/print-docs";
-import { BulkBar, Checkbox, CopyButton, DataTable, Menu, toast, type Column } from "./controls";
+import { BulkBar, Checkbox, CopyButton, DataTable, Menu, Modal, toast, type Column } from "./controls";
 import { useSlipsPrinted } from "./print-flow";
 import { Button, cn, EmptyState, Icon, OrderPill, StatusPill } from "./ui";
 
@@ -49,6 +49,7 @@ function StatusCell({ order, onMove, busy }: { order: Order; onMove: (order: Ord
 export function OrdersTable({ orders, filtered, clearHref, store }: { orders: Order[]; filtered: boolean; clearHref: string; store: StoreContact }) {
   const router = useRouter();
   const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [busy, start] = useTransition();
   const after = useSlipsPrinted();
   const printer = usePrint(null, (doc) => doc === "slip" && after.done(chosen));
@@ -69,6 +70,22 @@ export function OrdersTable({ orders, filtered, clearHref, store }: { orders: Or
   const move = (order: Order) => run(() => advanceOrder(order.id, order.status), `#${order.no} is now ${STATUS_LABEL[NEXT_STEP[order.status]!.to].toLowerCase()}`);
   const movable = orders.filter((o) => picked.has(o.id) && NEXT_STEP[o.status]);
   const chosen = orders.filter((o) => picked.has(o.id));
+
+  // Deleting asks first, in a modal that says what goes with them; orders with a parcel on the move are held back.
+  const deletable = chosen.filter((o) => !parcelPending(o));
+  const held = chosen.length - deletable.length;
+  const restock = deletable.filter(stockBackOnDelete).reduce((n, o) => n + itemCount(o), 0);
+  const ordersWord = (n: number) => `${n} ${n === 1 ? "order" : "orders"}`;
+  const remove = () =>
+    start(async () => {
+      const r = await deleteOrders(deletable.map((o) => o.id));
+      if (r.ok) {
+        setConfirmingDelete(false);
+        setPicked(new Set());
+        toast.success(`${ordersWord(r.deleted)} deleted${r.kept ? `; ${r.kept} kept, as ${r.kept === 1 ? "its" : "their"} courier parcel is on the move` : ""}`);
+      } else toast.error(r.error);
+      router.refresh();
+    });
 
   const columns: Column<Order>[] = [
     {
@@ -159,8 +176,28 @@ export function OrdersTable({ orders, filtered, clearHref, store }: { orders: Or
           { label: `Print ${chosen.length} ${chosen.length === 1 ? "slip" : "slips"}`, onSelect: () => printer.print("slip") },
           { label: `Print ${chosen.length} ${chosen.length === 1 ? "invoice" : "invoices"}`, onSelect: () => printer.print("invoice") },
           { label: `Export ${picked.size}`, onSelect: () => { window.location.href = `/admin/orders/export?nos=${chosen.map((o) => o.no).join(",")}`; } },
+          { label: `Delete ${chosen.length}`, disabled: chosen.length === 0, onSelect: () => setConfirmingDelete(true) },
         ]}
       />
+      <Modal
+        open={confirmingDelete}
+        onOpenChange={setConfirmingDelete}
+        dismissible={!busy}
+        title={`Delete ${ordersWord(deletable.length)}?`}
+        description="This can't be undone. To stop an order but keep its record, cancel it instead."
+        footer={
+          <>
+            <Button variant="outline" disabled={busy} onClick={() => setConfirmingDelete(false)}>Keep them</Button>
+            <Button loading={busy} disabled={deletable.length === 0} onClick={remove}>Delete {ordersWord(deletable.length)}</Button>
+          </>
+        }
+      >
+        <ul className="flex list-disc flex-col gap-2 pl-5 text-body-sm text-fg-secondary">
+          {deletable.length > 0 && <li>{deletable.length === 1 ? `#${deletable[0]!.no} leaves` : "They leave"} this list, the dashboard's figures and the customer's account.</li>}
+          {restock > 0 && <li>{restock} {restock === 1 ? "item goes" : "items go"} back in stock, from the orders that hadn't shipped.</li>}
+          {held > 0 && <li className="text-fg-error">{ordersWord(held)} {held === 1 ? "has a courier parcel" : "have courier parcels"} still on the move, so {held === 1 ? "it stays" : "they stay"}. Cancel the parcel first.</li>}
+        </ul>
+      </Modal>
       {after.modal}
     </>
   );

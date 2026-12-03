@@ -2,7 +2,7 @@ import { randomBytes, randomInt, scrypt, timingSafeEqual } from "node:crypto";
 import { promisify } from "node:util";
 import { cookies } from "next/headers";
 
-import { readAllJson, readJson, writeJson } from "./blob";
+import { deleteJson, readAllJson, readJson, writeJson } from "./blob";
 import { loadOrder, orderIdsByNo } from "./data";
 import { createCustomerSession, CUSTOMER_COOKIE, CUSTOMER_DAYS, sign, verifyCustomerSession } from "./session";
 import { sendSms, smsEnabled } from "./sms";
@@ -193,6 +193,11 @@ export async function spendReset(token: string): Promise<void> {
 /** A pointer per order under the customer, so their history is one listing instead of a scan of every order. */
 export async function linkOrder(order: Order): Promise<void> {
   await writeJson(`${await ordersPrefix(order.customer.phone)}${order.id}.json`, { id: order.id });
+}
+
+/** Drops a deleted order's pointer from its customer's history. */
+export async function unlinkOrder(order: Order): Promise<void> {
+  await deleteJson(`${await ordersPrefix(order.customer.phone)}${order.id}.json`);
 }
 
 /** Newest first (order ids sort that way). Loaded fresh so status changes show at once. */
